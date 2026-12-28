@@ -12,7 +12,7 @@ names). The plain fallback `cz-menu` is documented at the bottom.
 | `1` | Camera | `cz-camera` (only when a camera is detected) |
 | `2` | Music | `cmus` |
 | `3` | News | `cz-news` (newsboat) |
-| `4` | Recorder | `cz-record` |
+| `4` | Notes submenu | task list, notepad, voice recorder |
 | `5` | IR submenu | receive / record / replay IR buttons |
 | `6` | System submenu | audio, display, timeout, hostname, calculator, power |
 | `7` | CLI | tmux session `main` (`/etc/cz-tmux.conf`) |
@@ -42,6 +42,19 @@ same timeout. A pocket keypress cannot resume the menu — only `TAB`+`ENTER`.
 - Idle timeout in any menu drops into standby; resuming lands on the main screen.
 
 ## Submenus (path from the main screen)
+
+### `4` Notes
+
+| Key | Function |
+|-----|----------|
+| `1` | Task list (`cz-tasks todo`) |
+| `2` | Notepad (`cz-tasks notes`) |
+| `3` | Recorder (`cz-record`) — voice memos, unchanged, one press deeper than before |
+| `0` | Back |
+
+The task list and the notepad are the same `~/tasks/todo.txt` file seen through
+different views; a note is a line whose text begins `Note:`. Their in-app keys
+are in [docs/TASKS.md](TASKS.md).
 
 ### `5` IR
 
@@ -159,6 +172,7 @@ Same digit keys and submenus, with three differences:
   `4` Calculator, `5` Power.
 - No standby / screen blanking.
 
-Interactive tools opened from the launcher (camera, cmus, newsboat, recorder,
-calculator, SSH, Net Recon, DJI 4G, Files) have their own in-app keys; this
-document covers the launcher and the system-wide keys only.
+Interactive tools opened from the launcher (camera, cmus, newsboat, task list,
+notepad, recorder, calculator, SSH, Net Recon, DJI 4G, Files) have their own
+in-app keys; this document covers the launcher and the system-wide keys only.
+The task list and notepad keys are in [docs/TASKS.md](TASKS.md).

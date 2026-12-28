@@ -19,7 +19,7 @@ to everything. Full shortcut reference: [docs/KEYMAP.md](docs/KEYMAP.md).
 | 1 | Camera (`cz-camera`) |
 | 2 | Music (cmus) |
 | 3 | News (newsboat via `cz-news`) |
-| 4 | Recorder (`cz-record`) |
+| 4 | Notes — todo.txt task list, one-line notepad, voice recorder (`cz-tasks`, `cz-record`) |
 | 5 | IR — receive, record and replay remote buttons (`cz-ir`) |
 | 6 | System — audio, display, screen timeout, hostname, calculator, power |
 | 7 | CLI — tmux session; `Alt+B` returns to the launcher |
@@ -63,6 +63,7 @@ version-independent, so a version bump does not force a full rebuild.
 ## Documentation
 
 - [docs/KEYMAP.md](docs/KEYMAP.md) — every launcher shortcut and global key
+- [docs/TASKS.md](docs/TASKS.md) — the task list and notepad: file format, keys, editing from a desktop
 - [docs/VERSIONING.md](docs/VERSIONING.md) — image versioning and bump rules
 - [docs/CARDPUTERZERO-IMAGE-DESIGN.md](docs/CARDPUTERZERO-IMAGE-DESIGN.md) — board/image design notes
 - [docs/hdmi-behaviour.md](docs/hdmi-behaviour.md) — dual-display (panel + monitor) behaviour
@@ -76,3 +77,10 @@ Based on [RPI-Distro/pi-gen](https://github.com/RPI-Distro/pi-gen)
 (BSD-3-Clause, see `LICENSE`). Vendored third-party components keep their own
 licenses and exact upstream commit pins in `UPSTREAM` files next to their
 sources under `stage2/06-cpz-features/files/`.
+
+`cz-tasks` is a text port of [gregweir/TaskZero](https://github.com/gregweir/TaskZero)
+(MIT). No upstream source file is vendored — the LVGL front end needs a DRM
+compositor this image deliberately does not ship — so `cz-tasks` is original bash
+written against upstream's documented todo.txt format and durability model, with
+its commit pin, licence and the list of deviations in
+`stage2/06-cpz-features/files/cz-tasks-src/UPSTREAM`.

@@ -147,6 +147,15 @@ m_ir() {
       "All protocols"  'sudo ir-keytable -p all'
 }
 
+# Key 4 on the main screen; both menus must stay in step (see cz-menu-theme,
+# which carries the reasoning for the grouping and the `!` on the Recorder).
+m_notes() {
+    menu NOTES main \
+      "Task list" 'cz-tasks todo' \
+      "Notepad"   'cz-tasks notes' \
+      "Recorder"  '!cz-record'
+}
+
 m_system() {
     menu SYSTEM system \
       "Audio"         '!m_audio' \
@@ -199,14 +208,14 @@ while :; do
     echo ' 1 Camera      5 IR'
     echo ' 2 Music       6 System'
     echo ' 3 News        7 CLI'
-    echo ' 4 Recorder    8 Network'
+    echo ' 4 Notes       8 Network'
     echo ' 9 Files       0 Logout'
     read -r -n1 -s k
     case "$k" in
       1) need camera_app && cz-camera ;;
       2) need cmus && cmus ;;
       3) need newsboat && cz-news ;;
-      4) need cz-record && cz-record ;;
+      4) m_notes ;;
       5) m_ir ;;
       6) m_system ;;
       7) clear; tmux -f /etc/cz-tmux.conf new-session -A -s main ;;

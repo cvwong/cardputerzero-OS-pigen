@@ -55,6 +55,7 @@ render_system()  { printf '%s' "$Z" | m_system; }
 render_display() { printf '%s' "$Z" | m_display; }
 render_network() { printf '%s' "$Z" | m_network; }
 render_eth()     { printf '%s' "$Z" | m_eth; }
+render_notes()   { printf '%s' "$Z" | m_notes; }
 strip() { sed 's/\x1b\[[0-9;]*m//g'; }
 check() {
     local label="$1" body="$2" bad=0 w l rows
@@ -73,6 +74,7 @@ check() {
 render_ask() { printf 'n' | ask "Reboot the device?"; }
 main_s="$(render_main | strip)"; sub_s="$(render_sub | strip)"; sys_s="$(render_system | strip)"; disp_s="$(render_display | strip)"
 net_s="$(render_network | strip)"; eth_s="$(render_eth | strip)"
+notes_s="$(render_notes | strip)"
 check "MAIN" "$main_s"; a=$?
 check "AUDIO submenu" "$sub_s"; b=$?
 check "SYSTEM submenu" "$sys_s"; s=$?
@@ -81,6 +83,9 @@ check "DISPLAY submenu" "$disp_s"; d=$?
 # 14-row panel. Rendering it here is what keeps it at seven.
 check "NETWORK submenu" "$net_s"; n=$?
 check "ETH submenu" "$eth_s"; e=$?
+# Key 4 moved from launching cz-record directly to opening this submenu, so it
+# gets the same row-budget and width guarantee every other menu page has.
+check "NOTES submenu" "$notes_s"; nt=$?
 check "CONFIRM(ask)" "$(render_ask | strip)"; c=$?
 # Status bar fields per context.
 st=0
@@ -138,7 +143,7 @@ echo "  rendered=[$(echo $rendered | tr -s ' ')] dispatched=[$(echo $dispatched 
 # after the WiFi/Recorder swap still reported LAYOUT OK. So pair each rendered
 # label with a marker that must appear in the command its key dispatches.
 declare -A EXPECT=( [Camera]=cz-camera [Music]=cmus [News]=cz-news
-                    [Recorder]=cz-record [IR]=m_ir [System]=m_system
+                    [Notes]=m_notes [IR]=m_ir [System]=m_system
                     [CLI]=tmux [Network]=m_network [Files]=cz-files [Logout]=do_logout )
 CASELINES=$(grep -E '^      [0-9]\)' "$SRC" | sed 's/^      //')
 pair=0
@@ -185,5 +190,27 @@ for m in "$SRC" "$HERE/../stage2/06-cpz-features/files/cz-menu"; do
         || { sc=1; echo "  !! $(basename "$m"): Calculator entry does not dispatch cz-calc"; }
 done
 echo "SSH/Calculator entries present and dispatched in both menus: $([ $sc = 0 ] && echo OK || echo FAIL)"
+# Key 4 stopped launching cz-record directly and now opens a submenu that the
+# Recorder moved INTO, so pin all three entries plus the key-4 dispatch in BOTH
+# menus. A relocated entry is easy to drop or to leave pointing at the old
+# direct launch, and the label/action pairing check above only covers the main
+# screen, not what a submenu dispatches.
+nsub=0
+for lbl in "Task list" "Notepad" "Recorder"; do
+    case "$notes_s" in *"$lbl"*) ;; *) nsub=1; echo "  !! NOTES submenu lost the $lbl entry";; esac
+done
+# bn, not b: b holds the AUDIO submenu check result and feeds the final tally.
+for m in "$SRC" "$HERE/../stage2/06-cpz-features/files/cz-menu"; do
+    bn=$(basename "$m")
+    grep -q "\"Task list\"[[:space:]]*'cz-tasks todo'" "$m" \
+        || { nsub=1; echo "  !! $bn: Task list does not dispatch cz-tasks todo"; }
+    grep -q "\"Notepad\"[[:space:]]*'cz-tasks notes'" "$m" \
+        || { nsub=1; echo "  !! $bn: Notepad does not dispatch cz-tasks notes"; }
+    grep -q "\"Recorder\"[[:space:]]*'!cz-record'" "$m" \
+        || { nsub=1; echo "  !! $bn: Recorder does not dispatch cz-record"; }
+    grep -q '^      4) m_notes ;;' "$m" \
+        || { nsub=1; echo "  !! $bn: key 4 does not open the Notes submenu"; }
+done
+echo "Notes submenu entries present and dispatched in both menus: $([ $nsub = 0 ] && echo OK || echo FAIL)"
 echo
-if [ "$a" = 0 ] && [ "$b" = 0 ] && [ "$s" = 0 ] && [ "$d" = 0 ] && [ "$c" = 0 ] && [ "$n" = 0 ] && [ "$e" = 0 ] && [ "$beh" = 0 ] && [ "$st" = 0 ] && [ "$bind" = 0 ] && [ "$sig" = 0 ] && [ "$pair" = 0 ] && [ "$dj" = 0 ] && [ "$sc" = 0 ]; then echo "LAYOUT OK"; else echo "LAYOUT PROBLEM"; exit 1; fi
+if [ "$a" = 0 ] && [ "$b" = 0 ] && [ "$s" = 0 ] && [ "$d" = 0 ] && [ "$c" = 0 ] && [ "$n" = 0 ] && [ "$e" = 0 ] && [ "$nt" = 0 ] && [ "$beh" = 0 ] && [ "$st" = 0 ] && [ "$bind" = 0 ] && [ "$sig" = 0 ] && [ "$pair" = 0 ] && [ "$dj" = 0 ] && [ "$sc" = 0 ] && [ "$nsub" = 0 ]; then echo "LAYOUT OK"; else echo "LAYOUT PROBLEM"; exit 1; fi

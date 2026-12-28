@@ -290,6 +290,24 @@ m_ir() {
 }
 
 
+# Key 4 on the main screen, where the Recorder used to live directly. The three
+# ways to capture something the device can hold on to now share one door: a task
+# list, a one-line notepad (both plain todo.txt files under ~/tasks, editable
+# from a desktop) and the voice recorder.
+#
+# The Recorder keeps the `!` prefix so it returns straight here without a
+# "press any key" step - which is exactly how key 4 behaved when cz-record was
+# launched from the main loop, and cz-record already pauses internally after
+# playing or deleting. cz-tasks needs no prefix: it exits 100 on a clean quit,
+# the menus' "no press-any-key needed" signal, and any other status still holds
+# its message on screen.
+m_notes() {
+    menu NOTES main \
+      "Task list" 'cz-tasks todo' \
+      "Notepad"   'cz-tasks notes' \
+      "Recorder"  '!cz-record'
+}
+
 m_system() {
     menu SYSTEM system \
       "Audio"         '!m_audio' \
@@ -337,7 +355,7 @@ main_screen() {
     row2 1 "Camera" 5 "IR"
     row2 2 "Music"  6 "System"
     row2 3 "News"   7 "CLI"
-    row2 4 "Recorder" 8 "Network"
+    row2 4 "Notes" 8 "Network"
     row2 9 "Files"  0 "Logout"
     bsep
     brow "  press a number, or d for DJI 4G" \
@@ -356,7 +374,7 @@ while :; do
       1) if cz-camera-present; then need camera_app && cz-camera; else echo "No camera detected"; sleep 2; fi ;;
       2) need cmus && cmus ;;
       3) need newsboat && cz-news ;;
-      4) need cz-record && cz-record ;;
+      4) m_notes ;;
       5) m_ir ;;
       6) m_system ;;
       7) clear; tmux -f /etc/cz-tmux.conf new-session -A -s main ;;
