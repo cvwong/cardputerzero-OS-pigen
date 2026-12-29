@@ -699,6 +699,14 @@ op_msg() {
 # info <plain> <colored> — boxed caption row, same helper cz-record defines.
 info() { brow "$1" "$2"; }
 
+# Colour for the task list / notepad only. Deliberately local: the shared
+# cz-theme.sh DIM/LBL also drive cz-menu-theme and cz-record, which keep their
+# look. Light grey (\e[37m) is one step up from DIM's dark grey (\e[90m) -
+# readable, but still secondary to the names.
+TASK_TEXT=$'\e[1;36m'   # task/note names: bright cyan
+TASK_SEL=$'\e[1;37m'    # selected row: bright white, so '>' reads against cyan
+TASK_SUB=$'\e[37m'      # page count, key hints, captions, archive: light grey
+
 # task_row <num> <selected> <text> <late>
 # Width budget: brow pads to 51, and the row is "  N M text" = text + 6, so the
 # text gets 45 columns. Truncation is marked with a trailing ">" rather than an
@@ -708,7 +716,7 @@ task_row() {
     if [ "$sel" = 1 ]; then mark=">"; else mark=" "; fi
     [ "$late" = 1 ] && txt="LATE $txt"
     if [ "${#txt}" -gt "$w" ]; then txt="${txt:0:$(( w - 1 ))}>"; fi
-    if [ "$late" = 1 ]; then col="$BAD"; elif [ "$sel" = 1 ]; then col="$TITLE"; else col="$LBL"; fi
+    if [ "$late" = 1 ]; then col="$BAD"; elif [ "$sel" = 1 ]; then col="$TASK_SEL"; else col="$TASK_TEXT"; fi
     brow "$(printf '  %s %s %s' "$n" "$mark" "$txt")" \
          "$(printf '  %s%s%s %s%s%s %s%s%s' "$NUM" "$n" "$R" "$col" "$mark" "$R" "$col" "$txt" "$R")"
 }
@@ -734,14 +742,14 @@ draw_list() {
     hdr_lite "$LIST_TITLE"
     vn=$(view_name)
     sum=$(printf '%-11s %d open  page %d/%d' "$vn" "$total" "$(( PAGE + 1 ))" "$pages")
-    info "  ${sum:0:47}" "  ${DIM}${sum:0:47}${R}"
+    info "  ${sum:0:47}" "  ${TASK_SUB}${sum:0:47}${R}"
     if [ "$total" -eq 0 ]; then
         # The first-run state. Say which key matters instead of leaving a bare
         # box; the files themselves stay empty, so nothing the user did not type
         # ever appears in them.
         e="(empty)"
         [ "$MODE" = notes ] && e="(no notes yet)"
-        info "  $e  press a to add one" "  ${DIM}$e  press ${LBL}a${DIM} to add one${R}"
+        info "  $e  press a to add one" "  ${TASK_SUB}$e  press ${LBL}a${TASK_SUB} to add one${R}"
         for n in $(seq 2 "$ROWS_PER_PAGE"); do brow "" ""; done
     else
         for n in $(seq 1 "$ROWS_PER_PAGE"); do
@@ -762,7 +770,7 @@ draw_list() {
         MSG=""
     else
         info "  ENTER done  a add  e edit  p pri  f view  h help" \
-             "  ${DIM}ENTER done  a add  e edit  p pri  f view  h help${R}"
+             "  ${TASK_SUB}ENTER done  a add  e edit  p pri  f view  h help${R}"
     fi
     bbot
 }
@@ -776,8 +784,8 @@ prompt_line() {
     local title="$1" cap="${2:-}" init="${3:-}"
     hdr_lite "$title"
     cap="${cap:0:47}"
-    info "  $cap" "  ${DIM}$cap${R}"
-    info "  blank = cancel" "  ${DIM}blank = cancel${R}"
+    info "  $cap" "  ${TASK_SUB}$cap${R}"
+    info "  blank = cancel" "  ${TASK_SUB}blank = cancel${R}"
     bbot
     printf '\e[?25h  > '
     local line=""
@@ -813,19 +821,19 @@ draw_archive() {
     start=$(( APAGE * ROWS_PER_PAGE ))
     hdr_lite "DONE"
     local sum; sum=$(printf '%d archived   page %d/%d' "$total" "$(( APAGE + 1 ))" "$pages")
-    info "  ${sum:0:47}" "  ${DIM}${sum:0:47}${R}"
+    info "  ${sum:0:47}" "  ${TASK_SUB}${sum:0:47}${R}"
     for n in $(seq 1 "$ROWS_PER_PAGE"); do
         i=$(( start + n - 1 ))
         if [ "$i" -lt "$total" ]; then
             local t="${ARCH_ROWS[i]}"
             t="${t:0:45}"
             brow "$(printf '  %s %s' "$n" "$t")" \
-                 "$(printf '  %s%s%s %s%s%s' "$NUM" "$n" "$R" "$DIM" "$t" "$R")"
+                 "$(printf '  %s%s%s %s%s%s' "$NUM" "$n" "$R" "$TASK_SUB" "$t" "$R")"
         else
             brow "" ""
         fi
     done
-    info "  < > page      q or 0 back" "  ${DIM}< > page      q or 0 back${R}"
+    info "  < > page      q or 0 back" "  ${TASK_SUB}< > page      q or 0 back${R}"
     bbot
 }
 
@@ -863,8 +871,8 @@ show_tag_picker() {   # <context|project>
     while :; do
         hdr_lite "$title"
         if [ "$total" -eq 0 ]; then
-            info "  no tags yet" "  ${DIM}no tags yet${R}"
-            info "  add @tag or +tag to a line" "  ${DIM}add @tag or +tag to a line${R}"
+            info "  no tags yet" "  ${TASK_SUB}no tags yet${R}"
+            info "  add @tag or +tag to a line" "  ${TASK_SUB}add @tag or +tag to a line${R}"
         fi
         local n=0
         for line in "${tags[@]}"; do
@@ -873,7 +881,7 @@ show_tag_picker() {   # <context|project>
             local tg="${line%%	*}" ct="${line#*	}"
             row1 "$n" "$tg  ($ct open)"
         done
-        [ "$total" -gt 8 ] && info "  ...and $(( total - 8 )) more" "  ${DIM}...and $(( total - 8 )) more${R}"
+        [ "$total" -gt 8 ] && info "  ...and $(( total - 8 )) more" "  ${TASK_SUB}...and $(( total - 8 )) more${R}"
         row1 0 "All ${kind}s"
         bbot
         read -r -n1 -s k || return 0
