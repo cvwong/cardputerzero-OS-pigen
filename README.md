@@ -68,6 +68,12 @@ It sets `STAGE_LIST` rather than touching the stages, so no `SKIP` files are
 created and there is nothing to clean up. `config`, `VERSION`, `preflight.sh`
 and the `work/` cache behave exactly as a direct `build.sh` run.
 
+Before a build is reported finished, `export-image/05-finalise` decompresses the
+archive it just wrote (`xz`/`pigz` CRC checks, `unzip -t`) and discards the
+output. A corrupt archive is deleted and the build fails with a non-zero exit
+*before* retention runs, so earlier good images in `deploy/` are never replaced
+or pruned by a bad build.
+
 Finished images land in `deploy/` as
 `cardputerzero-<version>-console-<hash>-lite.img.xz`. The version comes from
 the tracked `VERSION` file; bump rules are in

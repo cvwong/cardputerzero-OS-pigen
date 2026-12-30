@@ -142,6 +142,40 @@ none | *)
 ;;
 esac
 
+# --- verify the compressed archive before declaring the build done ---------
+# Why this exists: on 2026-12-30 a build finished 0 and shipped an .img.xz that
+# died 39 MB into decompression. The uncompressed .img was intact and a rerun of
+# the same compression on it produced a clean archive, so the bad write came
+# from somewhere in the compression pass — and nothing tested the output, so a
+# broken file would have been flashed straight to an SD card.
+#
+# Read the archive back in full and discard the data: pigz and xz check their
+# stream CRCs as they decompress, and unzip -t checks zip's CRCs. Checking only
+# that the compressor exited 0 is what let this through.
+# A bad archive is deleted and `false` fails the script. This runs under bash -e
+# BEFORE retention below, so a failed build neither deletes the previous good
+# sets from deploy/ nor leaves a broken file behind looking like a finished image.
+ARCHIVE_OUT=""
+case "${DEPLOY_COMPRESSION}" in
+zip) ARCHIVE_OUT="${DEPLOY_DIR}/${ARCHIVE_FILENAME}${IMG_SUFFIX}.zip" ;;
+gz)  ARCHIVE_OUT="${DEPLOY_DIR}/${ARCHIVE_FILENAME}${IMG_SUFFIX}.img.gz" ;;
+xz)  ARCHIVE_OUT="${DEPLOY_DIR}/${ARCHIVE_FILENAME}${IMG_SUFFIX}.img.xz" ;;
+esac
+if [ -n "$ARCHIVE_OUT" ] && [ -f "$ARCHIVE_OUT" ]; then
+	verified=1
+	case "$ARCHIVE_OUT" in
+	*.zip) unzip -tq "$ARCHIVE_OUT" >/dev/null 2>&1 || verified=0 ;;
+	*.gz)  pigz --decompress --stdout "$ARCHIVE_OUT" >/dev/null 2>&1 || verified=0 ;;
+	*.xz)  xz --decompress --stdout "$ARCHIVE_OUT" >/dev/null 2>&1 || verified=0 ;;
+	esac
+	if [ "$verified" -ne 1 ]; then
+		rm -f "$ARCHIVE_OUT"
+		echo "ERROR: $ARCHIVE_OUT failed its integrity check and was deleted." >&2
+		echo "       Previous images in deploy/ are untouched. Re-run the build." >&2
+		false
+	fi
+fi
+
 if [ -f "${SBOM_FILE}" ]; then
 	xz -c "${SBOM_FILE}" > "$DEPLOY_DIR/$(basename "${SBOM_FILE}").xz"
 fi

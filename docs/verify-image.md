@@ -1,5 +1,9 @@
 # tools/verify-image.sh
 
+The build itself already checks that the compressed image archive decompresses
+without error before it finishes (see `export-image/05-finalise`). This script
+checks what is inside the image.
+
 Post-build check that an image contains the CardputerZero customisations. CI runs
 it on every image it produces — the `build-desktop` job and the `check-lite` job
 in `.github/workflows/build.yml` both invoke it. A non-zero exit breaks CI.
