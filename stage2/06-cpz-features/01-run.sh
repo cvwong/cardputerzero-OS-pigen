@@ -168,6 +168,11 @@ install -D -m 0755 files/cz-eth  "${ROOTFS_DIR}/usr/local/bin/cz-eth"
 # cz-calc is pure-stdlib python3.
 install -D -m 0755 files/cz-ssh  "${ROOTFS_DIR}/usr/local/bin/cz-ssh"
 install -D -m 0755 files/cz-calc "${ROOTFS_DIR}/usr/local/bin/cz-calc"
+# Calendar: our own stdlib curses app (BonsaiDen/cursive_calendar_view is the
+# layout reference; that project is a Rust widget for the cursive toolkit, which
+# this image does not ship). 0755: it is the entry point, like cz-pocket.
+install -D -m 0755 files/cz-cal "${ROOTFS_DIR}/usr/local/bin/cz-cal"
+
 # CV-Recon's vendored modules. 0644, not 0755: they are imported by cz-recon,
 # never executed, and tui.py's own __main__ guard is not the entry point we use.
 # UPSTREAM and LICENSE travel with the source so the provenance and the MIT

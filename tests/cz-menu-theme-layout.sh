@@ -124,8 +124,8 @@ echo "header signal bars (left title, right 4-col field, stable with no wifi): $
 # menu edit that updated the labels but forgot the dispatch, or the reverse.
 bind=0
 rendered=$(printf '%s\n' "$main_s" | grep -v 'Battery:' \
-    | grep -oE '[0-9] [A-Z][A-Za-z]*' | awk '{print $1}' | sort -u)
-dispatched=$(grep -oE '^      [0-9]\)' "$SRC" | grep -oE '[0-9]' | sort -u)
+    | grep -oE '[0-9i] [A-Z][A-Za-z]*' | awk '{print $1}' | sort -u)
+dispatched=$(grep -oE '^      ([0-9]|i\|I)\)' "$SRC" | grep -oE '^      [0-9i]' | grep -oE '[0-9i]' | sort -u)
 # NB: do not reuse a/b/s/d/c here -- those hold the check() results.
 for key in $rendered; do
     printf '%s\n' "$dispatched" | grep -qx "$key" \
@@ -144,8 +144,9 @@ echo "  rendered=[$(echo $rendered | tr -s ' ')] dispatched=[$(echo $dispatched 
 # label with a marker that must appear in the command its key dispatches.
 declare -A EXPECT=( [Camera]=cz-camera [Music]=cmus [News]=cz-news
                     [Notes]=m_notes [IR]=m_ir [System]=m_system
+                    [Calendar]=m_cal
                     [CLI]=tmux [Network]=m_network [Files]=cz-files [Logout]=do_logout )
-CASELINES=$(grep -E '^      [0-9]\)' "$SRC" | sed 's/^      //')
+CASELINES=$(grep -E '^      ([0-9]\)|i\|I\))' "$SRC" | sed -e 's/^      //' -e 's/^i|I)/i)/')
 pair=0
 while read -r key label; do
     [ -n "$key" ] || continue
@@ -157,7 +158,7 @@ while read -r key label; do
       *"${EXPECT[$label]}"*) ;;
       *) echo "  !! key $key shows '$label' but dispatches: ${cmd:-<nothing>}"; pair=1 ;;
     esac
-done < <(printf '%s\n' "$main_s" | grep -v 'Battery:' | grep -oE '[0-9] [A-Z][A-Za-z]*' | sort -u)
+done < <(printf '%s\n' "$main_s" | grep -v 'Battery:' | grep -oE '[0-9i] [A-Z][A-Za-z]*' | sort -u)
 echo "each key's label matches the action it dispatches: $([ $pair = 0 ] && echo OK || echo FAIL)"
 # ask must confirm only on y/Y; anything else (incl. Enter) is No.
 printf 'y'  | ask "Q?" >/dev/null; r1=$?

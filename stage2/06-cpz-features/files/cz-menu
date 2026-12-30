@@ -138,6 +138,14 @@ m_eth() {
       "TCP ports"       'cz-eth ports'
 }
 
+# Calendar (see cz-menu-theme for why this is our own stdlib curses app).
+m_cal() {
+    menu CALENDAR main \
+      "This month"  '!cz-cal' \
+      "Import .ics" 'mkdir -p ~/calendar; printf "file to copy: "; read -r p; cp "$p" ~/calendar/ && ls ~/calendar/' \
+      "Saved .ics"  'ls ~/calendar 2>/dev/null || echo "no ~/calendar folder yet"'
+}
+
 m_ir() {
     menu IR main \
       "Devices"        'ir-keytable 2>/dev/null | head -20' \
@@ -205,22 +213,24 @@ need() {
 
 while :; do
     hdr "CARDPUTER ZERO" main
-    echo ' 1 Camera      5 IR'
-    echo ' 2 Music       6 System'
-    echo ' 3 News        7 CLI'
-    echo ' 4 Notes       8 Network'
-    echo ' 9 Files       0 Logout'
+    echo ' 1 Camera      6 System'
+    echo ' 2 Music       7 CLI'
+    echo ' 3 News        8 Network'
+    echo ' 4 Notes       9 Files'
+    echo ' 5 Calendar    0 Logout'
+    echo ' i IR'
     read -r -n1 -s k
     case "$k" in
       1) need camera_app && cz-camera ;;
       2) need cmus && cmus ;;
       3) need newsboat && cz-news ;;
       4) m_notes ;;
-      5) m_ir ;;
+      5) m_cal ;;
       6) m_system ;;
       7) clear; tmux -f /etc/cz-tmux.conf new-session -A -s main ;;
       8) m_network ;;
       9) need cz-files && cz-files ;;
+      i|I) m_ir ;;
       0) do_logout ;;
     esac
 done

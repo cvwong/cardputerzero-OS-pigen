@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""cz-cal — month calendar for the CardputerZero panel.
+
+The view follows BonsaiDen/cursive_calendar_view: a month grid with a weekday
+header, the selected day highlighted and today marked, so the panel shows a
+whole month at once instead of a scrolling list.
+
+Stdlib only (curses, datetime, calendar, os, sys) and no third-party packages,
+for the same reasons cz-pocket is: it runs as a blocking child of the launcher
+on the console the launcher owns, and curses.wrapper restores the terminal on
+exit. `re` is deliberately not imported — this board's Python 3.13 hits a
+regex/OOM trap on a 512 MB device.
+
+Events come from iCalendar files in ~/calendar/*.ics (exported from a phone,
+Google Calendar or Nextcloud). Only DTSTART and SUMMARY are read from each
+VEVENT; recurrence rules are not expanded, so a repeating event shows on its
+first date only. All of that is optional: with no files, the calendar still
+shows the month and says there are no events.
+
+Keys: h/l or ←/→ = one day, j/k or ↑/↓ = one week, PgUp/PgDn = one month,
+t = today, ESC or q = quit.
+"""
+import calendar
+import curses
+import datetime as dt
+import os
+import sys
+
+CAL_DIR = os.path.expanduser("~/calendar")
+MIN_COLS = 36
+MIN_ROWS = 12
+
+WEEKDAY_NAMES = ("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
+MONTH_NAMES = ("JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
+               "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER")
+
+
+# ------------------------------------------------------------------ ics reading
+
+def unfold(text):
+    """Join RFC 5545 folded lines: a leading space or tab continues the last."""
+    lines = []
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if line[:1] in (" ", "\t") and lines:
+            lines[-1] += line[1:]
+        else:
+            lines.append(line)
+    return lines
+
+
+def parse_datestamp(value):
+    """'20261230T090000' or '20261230' -> ('2026-12-30', '09:00')."""
+    raw = value.strip()
+    date = raw[:8]
+    if len(date) != 8 or not date.isdigit():
+        return None, None
+    stamp = "%s-%s-%s" % (date[:4], date[4:6], date[6:8])
+    time = None
+    if "T" in raw:
+        clock = raw.split("T", 1)[1][:4]
+        if len(clock) == 4 and clock.isdigit():
+            time = "%s:%s" % (clock[:2], clock[2:])
+    return stamp, time
+
+
+def parse_ics(text):
+    """Return [{'date','time','summary'}] from one iCalendar document."""
+    events = []
+    current = None
+    for line in unfold(text):
+        upper = line.strip().upper()
+        if upper == "BEGIN:VEVENT":
+            current = {}
+            continue
+        if upper == "END:VEVENT":
+            if current is not None and current.get("date"):
+                events.append(current)
+            current = None
+            continue
+        if current is None:
+            continue
+        name, _, value = line.partition(":")
+        key = name.split(";")[0].strip().upper()
+        if key == "DTSTART":
+            stamp, clock = parse_datestamp(value)
+            if stamp:
+                current["date"] = stamp
+                current["time"] = clock
+        elif key == "SUMMARY":
+            current["summary"] = (value.replace("\\,", ",")
+                                                .replace("\\;", ";")
+                                                .replace("\\n", " ").strip())
+    return events
+
+
+def read_events(directory):
+    """All events from *.ics in `directory`, keyed by 'YYYY-MM-DD'."""
+    by_date = {}
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        return by_date
+    for name in names:
+        if not name.lower().endswith(".ics"):
+            continue
+        try:
+            with open(os.path.join(directory, name), encoding="utf-8",
+                      errors="replace") as handle:
+                found = parse_ics(handle.read())
+        except OSError:
+            continue
+        for event in found:
+            by_date.setdefault(event["date"], []).append(event)
+    for events in by_date.values():
+        events.sort(key=lambda e: (e.get("time") or "99:99", e.get("summary", "")))
+    return by_date
+
+
+# ------------------------------------------------------------------ app state
+
+class Cal:
+    def __init__(self, events=None, today=None):
+        self.today = today or dt.date.today()
+        self.selected = self.today
+        self.events = events if events is not None else {}
+
+    def shift(self, days=0, weeks=0, months=0):
+        day = self.selected
+        if months:
+            month = day.month - 1 + months
+            year = day.year + month // 12
+            month = month % 12 + 1
+            day = dt.date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+        if weeks:
+            day = day + dt.timedelta(weeks=weeks)
+        if days:
+            day = day + dt.timedelta(days=days)
+        self.selected = day
+
+    def events_for(self, day):
+        return self.events.get(day.isoformat(), [])
+
+    def month_weeks(self):
+        grid = calendar.Calendar(firstweekday=0)
+        return grid.monthdatescalendar(self.selected.year, self.selected.month)
+
+
+# ------------------------------------------------------------------ drawing
+
+def put(stdscr, y, x, text, attr=0):
+    rows, cols = stdscr.getmaxyx()
+    if y < 0 or y >= rows or x >= cols:
+        return
+    room = (cols - 1 if y == rows - 1 else cols) - x
+    if room <= 0:
+        return
+    try:
+        stdscr.addstr(y, x, text[:room], attr)
+    except curses.error:
+        pass
+
+
+def draw_header(stdscr, cal, cols):
+    title = "%s %d" % (MONTH_NAMES[cal.selected.month - 1], cal.selected.year)
+    stamp = cal.selected.strftime("%a %d %b")
+    put(stdscr, 0, 1, title, curses.A_BOLD)
+    put(stdscr, 0, cols - 1 - len(stamp), stamp, curses.A_BOLD)
+    line = "─" * max(0, cols - 2)
+    put(stdscr, 1, 1, line, curses.A_DIM)
+
+
+def draw_month(stdscr, cal, top, left):
+    """Left pane: weekday header plus six week rows of three-character cells."""
+    for index, name in enumerate(WEEKDAY_NAMES):
+        put(stdscr, top, left + index * 3, name, curses.A_DIM)
+    today = cal.today
+    for row, week in enumerate(cal.month_weeks()):
+        y = top + 1 + row
+        for column, day in enumerate(week):
+            x = left + column * 3
+            text = "%2d" % day.day
+            attr = 0
+            if day.month != cal.selected.month:
+                attr = curses.A_DIM
+            if day == cal.selected:
+                attr = curses.A_REVERSE | curses.A_BOLD
+            elif day == today:
+                attr = curses.A_BOLD | curses.A_UNDERLINE
+            put(stdscr, y, x, text, attr)
+
+
+def draw_events(stdscr, cal, top, left, width, rows):
+    """Right pane: the selected day's events, newest pane keeps the month."""
+    day = cal.selected
+    title = "Events" if cal.events else "No events"
+    put(stdscr, top, left, title, curses.A_BOLD)
+    events = cal.events_for(day)
+    body_top = top + 1
+    if not events:
+        if cal.events:
+            put(stdscr, body_top, left, "nothing this day", curses.A_DIM)
+        else:
+            put(stdscr, body_top, left, "add ~/calendar/*.ics", curses.A_DIM)
+        return
+    visible = max(1, rows)
+    for index, event in enumerate(events[:visible]):
+        clock = event.get("time")
+        summary = event.get("summary") or "(no title)"
+        text = "%s %s" % (clock, summary) if clock else summary
+        if len(text) > width:
+            text = text[:max(0, width - 1)] + "…"
+        put(stdscr, body_top + index, left, text)
+    if len(events) > visible:
+        put(stdscr, body_top + visible, left, "+%d more" % (len(events) - visible),
+            curses.A_DIM)
+
+
+def draw_footer(stdscr, rows, cols):
+    hints = "h,l day · j,k week · M month · t today · ESC"
+    limit = cols - 1
+    if len(hints) > limit:
+        hints = "h,l j,k M t ESC"
+    padded = hints.center(limit)
+    try:
+        stdscr.addstr(rows - 1, 0, padded[:limit], curses.A_REVERSE)
+    except curses.error:
+        pass
+
+
+def render(stdscr, cal):
+    rows, cols = stdscr.getmaxyx()
+    stdscr.erase()
+    if rows < MIN_ROWS or cols < MIN_COLS:
+        message = "Too small — need %dx%d" % (MIN_COLS, MIN_ROWS)
+        put(stdscr, max(0, rows // 2), max(0, (cols - len(message)) // 2), message)
+        stdscr.refresh()
+        return
+    draw_header(stdscr, cal, cols)
+    draw_month(stdscr, cal, 2, 1)
+    pane_left = 1 + 7 * 3 + 2
+    pane_width = max(1, cols - 1 - pane_left)
+    draw_events(stdscr, cal, 2, pane_left, pane_width, 7)
+    draw_footer(stdscr, rows, cols)
+    stdscr.refresh()
+
+
+# ------------------------------------------------------------------ run loop
+
+def normalize(key):
+    if isinstance(key, int):
+        return {
+            curses.KEY_UP: "UP", curses.KEY_DOWN: "DOWN",
+            curses.KEY_LEFT: "LEFT", curses.KEY_RIGHT: "RIGHT",
+            curses.KEY_PPAGE: "PGUP", curses.KEY_NPAGE: "PGDN",
+            curses.KEY_RESIZE: "RESIZE",
+        }.get(key)
+    if key == "\x1b":
+        return "ESC"
+    if key == "\x03":
+        return "CTRL_C"
+    return key
+
+
+def apply(cal, key):
+    """Mutate cal for one key. Returns True to quit."""
+    if key in ("ESC", "q", "Q", "CTRL_C"):
+        return True
+    if key in ("h", "LEFT"):
+        cal.shift(days=-1)
+    elif key in ("l", "RIGHT"):
+        cal.shift(days=1)
+    elif key in ("k", "UP"):
+        cal.shift(weeks=-1)
+    elif key in ("j", "DOWN"):
+        cal.shift(weeks=1)
+    elif key in ("J", "PGDN"):
+        cal.shift(months=1)
+    elif key in ("K", "PGUP"):
+        cal.shift(months=-1)
+    elif key in ("t", "T"):
+        cal.selected = cal.today
+    return False
+
+
+def run(stdscr, cal):
+    stdscr.keypad(True)
+    for helper, delay in (("set_escdelay", 25), ("curs_set", 0)):
+        try:
+            getattr(curses, helper)(delay)
+        except (AttributeError, curses.error):
+            pass
+    while True:
+        render(stdscr, cal)
+        try:
+            key = normalize(stdscr.get_wch())
+        except curses.error:
+            continue
+        except KeyboardInterrupt:
+            break
+        if key is None or key == "RESIZE":
+            continue
+        if apply(cal, key):
+            break
+
+
+def main():
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        print("cz-cal is an interactive terminal app; run it from the console.",
+              file=sys.stderr)
+        return 1
+    cal = Cal(read_events(CAL_DIR))
+    try:
+        curses.wrapper(run, cal)
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

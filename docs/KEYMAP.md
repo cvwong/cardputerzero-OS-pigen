@@ -13,12 +13,13 @@ names). The plain fallback `cz-menu` is documented at the bottom.
 | `2` | Music | `cmus` |
 | `3` | News | `cz-news` (newsboat) |
 | `4` | Notes submenu | Pocket Notes (notes + todo), voice recorder |
-| `5` | IR submenu | receive / record / replay IR buttons |
+| `5` | Calendar | `cz-cal` — month grid, events from `~/calendar/*.ics` |
 | `6` | System submenu | audio, display, timeout, hostname, calculator, power |
 | `7` | CLI | tmux session `main` (`/etc/cz-tmux.conf`) |
 | `8` | Network submenu | WiFi, Eth Tool, Net Recon, SSH, DJI 4G |
 | `9` | Files | `cz-files` (web transfer, gated by login session) |
-| `0` | Logout | confirm `y/N`, then ends the session |
+| `i` / `I` | IR submenu | receive / record / replay IR buttons |
+| `0` | Logout | confirm `y/N`, then ends the session (bottom right of the main screen) |
 
 ## Global keys (work anywhere)
 
@@ -66,7 +67,32 @@ As; that path is remembered in `~/.config/pocket-notes.json`. In-app keys:
 | Todo: `SPACE` | Toggle the selected todo done (when the draft is empty) |
 | Todo: `DEL` | Delete the selected todo (when the draft is empty) |
 
-### `5` IR
+### `5` Calendar
+
+| Key | Function |
+|-----|----------|
+| `1` | This month — `cz-cal`, a month grid with the selected day highlighted and today underlined |
+| `2` | Import an `.ics` file — copies it into `~/calendar/` |
+| `3` | List the saved `.ics` files |
+| `0` | Back |
+
+`cz-cal` reads `~/calendar/*.ics` (exported from a phone, Google Calendar or
+Nextcloud) and shows the events for the selected day beside the grid. Only
+`DTSTART` and `SUMMARY` are read, and recurring events (`RRULE`) appear on their
+first date only. The layout follows
+[BonsaiDen/cursive_calendar_view](https://github.com/BonsaiDen/cursive_calendar_view)
+(a Rust widget for the cursive toolkit, which this image does not ship), drawn in
+stdlib Python curses. In-app keys:
+
+| Key | Action |
+|-----|--------|
+| `h` / `l`, left / right | Move one day |
+| `j` / `k`, down / up | Move one week |
+| `J` / `K`, PgDn / PgUp | Move one month |
+| `t` | Jump back to today |
+| `ESC` / `q` | Quit back to the Calendar submenu |
+
+### `i` IR
 
 | Key | Function |
 |-----|----------|
