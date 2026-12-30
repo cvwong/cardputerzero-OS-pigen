@@ -21,11 +21,10 @@ to everything. Full shortcut reference: [docs/KEYMAP.md](docs/KEYMAP.md).
 | 3 | News (newsboat via `cz-news`) |
 | 4 | Notes — Pocket Notes (notes + todo, `cz-pocket`) and voice recorder (`cz-record`) |
 | 5 | Calendar — month grid with events from `~/calendar/*.ics` (`cz-cal`) |
-| 6 | System — audio, display, screen timeout, hostname, calculator, power |
+| 6 | System — audio, display, screen timeout, hostname, calculator, IR (`cz-ir`), power |
 | 7 | CLI — tmux session; `Alt+B` returns to the launcher |
 | 8 | Network — WiFi, wired Ethernet tool, Net Recon, SSH client, DJI 4G dongle |
 | 9 | Files — web-based file transfer (`cz-files`) |
-| i | IR — receive, record and replay remote buttons (`cz-ir`) |
 | 0 | Logout |
 
 Global keys: `Alt+P` / `Alt+M` switch between panel and monitor at the kernel

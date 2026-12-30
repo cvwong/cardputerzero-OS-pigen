@@ -335,6 +335,7 @@ m_system() {
       "Screen timeout" '!m_timeout' \
       "Hostname"        'm_hostname' \
       "Calculator"      'cz-calc' \
+      "IR"              '!m_ir' \
       "Power"         '!m_power'
 }
 
@@ -371,16 +372,15 @@ need() {
 # Main screen. Kept as a function so tests/cz-menu-theme-layout.sh can render the
 # real thing instead of a hand-copied mirror that can silently drift.
 #
-# Logout sits on the separator's successor row, right-aligned, instead of
-# taking a cell in the two-column grid: that freed a digit key for Calendar
-# when IR moved into its own submenu. The left half of that row keeps the
-# "press a number to select" hint in cyan (ACCENT). Both are on one 51-column
-# inner row, so the row budget is unchanged at 12.
+# Logout sits on the separator's successor row, right-aligned, instead of taking
+# a cell in the two-column grid; that is what freed a digit key for Calendar. The
+# left half of that row keeps "press a number to select" in cyan (ACCENT). Both
+# share one 51-column inner row, so the main screen stays 12 rows.
 main_screen() {
     hdr "CARDPUTER ZERO" main
     # Digits run down the left column (1-5) and then the right (6-9), so a reader
-    # scanning top-to-bottom sees 1..9 in order. Nine entries fit because Logout
-    # and IR moved onto the two rows below the separator.
+    # scanning top-to-bottom sees 1..9 in order. Logout is off the grid, on the
+    # hint row below the separator, which is what freed a digit for Calendar.
     row2 1 "Camera" 6 "System"
     row2 2 "Music"  7 "CLI"
     row2 3 "News"   8 "Network"
@@ -392,8 +392,6 @@ main_screen() {
     (( gap < 1 )) && gap=1
     brow " $hint$(sp "$gap")$out" \
          "${ACCENT} $hint${R}$(sp "$gap")${NUM}0${R} ${LBL}Logout${R}"
-    brow " i IR" \
-         " ${NUM}i${R} ${LBL}IR${R}"
     bbot
 }
 
@@ -414,7 +412,6 @@ while :; do
       7) clear; tmux -f /etc/cz-tmux.conf new-session -A -s main ;;
       8) m_network ;;
       9) need cz-files && cz-files ;;
-      i|I) m_ir ;;
       0) do_logout ;;
     esac
 done

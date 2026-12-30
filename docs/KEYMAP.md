@@ -14,11 +14,10 @@ names). The plain fallback `cz-menu` is documented at the bottom.
 | `3` | News | `cz-news` (newsboat) |
 | `4` | Notes submenu | Pocket Notes (notes + todo), voice recorder |
 | `5` | Calendar | `cz-cal` — month grid, events from `~/calendar/*.ics` |
-| `6` | System submenu | audio, display, timeout, hostname, calculator, power |
+| `6` | System submenu | audio, display, timeout, hostname, calculator, IR, power |
 | `7` | CLI | tmux session `main` (`/etc/cz-tmux.conf`) |
 | `8` | Network submenu | WiFi, Eth Tool, Net Recon, SSH, DJI 4G |
 | `9` | Files | `cz-files` (web transfer, gated by login session) |
-| `i` / `I` | IR submenu | receive / record / replay IR buttons |
 | `0` | Logout | confirm `y/N`, then ends the session (bottom right of the main screen) |
 
 ## Global keys (work anywhere)
@@ -92,7 +91,9 @@ stdlib Python curses. In-app keys:
 | `t` | Jump back to today |
 | `ESC` / `q` | Quit back to the Calendar submenu |
 
-### `i` IR
+### `6` → IR
+
+Open it with System (`6`) → item `6` (`IR`).
 
 | Key | Function |
 |-----|----------|
@@ -113,7 +114,8 @@ stdlib Python curses. In-app keys:
 | `3` | Screen timeout picker |
 | `4` | Hostname (type a new name + ENTER; blank = back) |
 | `5` | Calculator (`cz-calc`) |
-| `6` | Power submenu |
+| `6` | IR submenu |
+| `7` | Power submenu |
 | `0` | Back |
 
 #### `6` → `1` Audio
@@ -149,7 +151,7 @@ stdlib Python curses. In-app keys:
 
 The current setting is marked `(current)` and moves immediately on selection.
 
-#### `6` → `6` Power
+#### `6` → `7` Power
 
 | Key | Function |
 |-----|----------|
@@ -206,7 +208,7 @@ Same digit keys and submenus, including DJI 4G as the fifth Network entry,
 with two differences:
 
 - System has no Screen timeout row: `1` Audio, `2` Display, `3` Hostname,
-  `4` Calculator, `5` Power.
+  `4` Calculator, `5` IR, `6` Power.
 - No standby / screen blanking.
 
 Interactive tools opened from the launcher (camera, cmus, newsboat, Pocket

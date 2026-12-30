@@ -124,8 +124,8 @@ echo "header signal bars (left title, right 4-col field, stable with no wifi): $
 # menu edit that updated the labels but forgot the dispatch, or the reverse.
 bind=0
 rendered=$(printf '%s\n' "$main_s" | grep -v 'Battery:' \
-    | grep -oE '[0-9i] [A-Z][A-Za-z]*' | awk '{print $1}' | sort -u)
-dispatched=$(grep -oE '^      ([0-9]|i\|I)\)' "$SRC" | grep -oE '^      [0-9i]' | grep -oE '[0-9i]' | sort -u)
+    | grep -oE '[0-9] [A-Z][A-Za-z]*' | awk '{print $1}' | sort -u)
+dispatched=$(grep -oE '^      [0-9]\)' "$SRC" | grep -oE '[0-9]' | sort -u)
 # NB: do not reuse a/b/s/d/c here -- those hold the check() results.
 for key in $rendered; do
     printf '%s\n' "$dispatched" | grep -qx "$key" \
@@ -143,10 +143,10 @@ echo "  rendered=[$(echo $rendered | tr -s ' ')] dispatched=[$(echo $dispatched 
 # after the WiFi/Recorder swap still reported LAYOUT OK. So pair each rendered
 # label with a marker that must appear in the command its key dispatches.
 declare -A EXPECT=( [Camera]=cz-camera [Music]=cmus [News]=cz-news
-                    [Notes]=m_notes [IR]=m_ir [System]=m_system
+                    [Notes]=m_notes [System]=m_system
                     [Calendar]=m_cal
                     [CLI]=tmux [Network]=m_network [Files]=cz-files [Logout]=do_logout )
-CASELINES=$(grep -E '^      ([0-9]\)|i\|I\))' "$SRC" | sed -e 's/^      //' -e 's/^i|I)/i)/')
+CASELINES=$(grep -E '^      [0-9]\)' "$SRC" | sed 's/^      //')
 pair=0
 while read -r key label; do
     [ -n "$key" ] || continue
@@ -158,7 +158,7 @@ while read -r key label; do
       *"${EXPECT[$label]}"*) ;;
       *) echo "  !! key $key shows '$label' but dispatches: ${cmd:-<nothing>}"; pair=1 ;;
     esac
-done < <(printf '%s\n' "$main_s" | grep -v 'Battery:' | grep -oE '[0-9i] [A-Z][A-Za-z]*' | sort -u)
+done < <(printf '%s\n' "$main_s" | grep -v 'Battery:' | grep -oE '[0-9] [A-Z][A-Za-z]*' | sort -u)
 echo "each key's label matches the action it dispatches: $([ $pair = 0 ] && echo OK || echo FAIL)"
 # ask must confirm only on y/Y; anything else (incl. Enter) is No.
 printf 'y'  | ask "Q?" >/dev/null; r1=$?
@@ -191,11 +191,14 @@ echo "DJI 4G is a NETWORK entry and no longer a main-screen key: $([ $dj = 0 ] &
 sc=0
 case "$net_s" in *"SSH"*) ;; *) sc=1; echo "  !! NETWORK submenu lost the SSH entry";; esac
 case "$sys_s" in *"Calculator"*) ;; *) sc=1; echo "  !! SYSTEM submenu lost the Calculator entry";; esac
+case "$sys_s" in *" IR"*) ;; *) sc=1; echo "  !! SYSTEM submenu has no IR entry";; esac
 for m in "$SRC" "$HERE/../stage2/06-cpz-features/files/cz-menu"; do
     grep -q "\"SSH\"[[:space:]]*'cz-ssh'" "$m" \
         || { sc=1; echo "  !! $(basename "$m"): SSH entry does not dispatch cz-ssh"; }
     grep -q "\"Calculator\"[[:space:]]*'cz-calc'" "$m" \
         || { sc=1; echo "  !! $(basename "$m"): Calculator entry does not dispatch cz-calc"; }
+    grep -q "\"IR\"[[:space:]]*'!m_ir'" "$m" \
+        || { sc=1; echo "  !! $(basename "$m"): IR entry does not open m_ir"; }
 done
 echo "SSH/Calculator entries present and dispatched in both menus: $([ $sc = 0 ] && echo OK || echo FAIL)"
 # Key 4 opens a Notes submenu: Pocket Notes (the vendored pocket-note app, via

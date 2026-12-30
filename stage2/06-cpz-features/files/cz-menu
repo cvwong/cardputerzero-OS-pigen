@@ -170,6 +170,7 @@ m_system() {
       "Display"       '!m_display' \
       "Hostname"        'cz-hostname' \
       "Calculator"      'cz-calc' \
+      "IR"              '!m_ir' \
       "Power"         '!m_power'
 }
 
@@ -218,7 +219,6 @@ while :; do
     echo ' 3 News        8 Network'
     echo ' 4 Notes       9 Files'
     echo ' 5 Calendar    0 Logout'
-    echo ' i IR'
     read -r -n1 -s k
     case "$k" in
       1) need camera_app && cz-camera ;;
@@ -230,7 +230,6 @@ while :; do
       7) clear; tmux -f /etc/cz-tmux.conf new-session -A -s main ;;
       8) m_network ;;
       9) need cz-files && cz-files ;;
-      i|I) m_ir ;;
       0) do_logout ;;
     esac
 done
