@@ -17,11 +17,11 @@ MACs, USB vendor/product IDs, modem model, hostname or account name — this rep
 is public, and those values describe somebody's live network. Do not "make it
 realistic" by pasting device output back in.
 
-## Panel key `d` → `7` runs `sudo dji4g debug connectivity`
+## Panel path `8` → `5` → key `7` runs `sudo dji4g debug connectivity`
 
-`cz-menu-theme` maps `d|D` to `dji4ghub compact`, and key `7` in both the compact
-and the text menu dispatches `["debug", "connectivity"]` under
-`DIAGNOSTIC_TIMEOUT`. The front end's `dji4g_prefix()` then prepends `sudo` to
+`cz-menu-theme` maps Network (`8`) → DJI 4G (`5`) to `dji4ghub compact`, and key
+`7` in both the compact and the text menu dispatches `["debug", "connectivity"]`
+under `DIAGNOSTIC_TIMEOUT`. The front end's `dji4g_prefix()` then prepends `sudo` to
 **every** `dji4g` call unless it is already root. Its signature takes no action
 argument, so it cannot allowlist by action, and there is no `PRIVILEGED`-style
 table anywhere in the file. Four sites print `--- Executing: sudo dji4g …`

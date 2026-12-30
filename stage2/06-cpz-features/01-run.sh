@@ -214,7 +214,8 @@ ln -sfn /usr/bin/nmap "${ROOTFS_DIR}/usr/lib/cybervaras-recon/nmap-cap"
 # files/dji4ghub-src/UPSTREAM and files/dji4g-src/UPSTREAM for the pinned
 # commits and licences) and installed at the paths dj4ghub's own installer
 # uses, so a later `dji4ghub install` recognises the deployed copy instead of
-# duplicating it. The launcher's DJI 4G entry (key d) runs `dji4ghub compact`.
+# duplicating it. The launcher's Network -> DJI 4G entry (key 8, then 5) runs
+# `dji4ghub compact`.
 install -D -m 0755 files/dji4ghub "${ROOTFS_DIR}/usr/local/bin/dji4ghub"
 install -D -m 0755 files/dji4ghub-src/dji4ghub.py \
   "${ROOTFS_DIR}/opt/dji4g-hub/dji4ghub.py"

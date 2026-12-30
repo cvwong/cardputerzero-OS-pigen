@@ -254,12 +254,19 @@ m_net() {
 
 # Key 8 on the main screen. WiFi and the wired tool sit here as siblings rather
 # than both on the main screen because all ten digit keys were already taken.
+# DJI 4G moved here from its own `d` key on the main screen: a dongle is a
+# network interface, so it belongs with the rest of them, and the main screen
+# had no row to spare. It is the fifth entry and the submenu is still 11 rows
+# (entries + 6) against the 14-row panel.
+# The `!` prefix is required: dji4ghub compact exits 0 on quit, and an unprefixed
+# command that exits 0 gets a "press any key" pause before returning here.
 m_network() {
     menu NETWORK main \
       "WiFi"      '!m_net' \
       "Eth Tool"  '!m_eth' \
       "Net Recon" 'cz-recon' \
-      "SSH"       'cz-ssh'
+      "SSH"       'cz-ssh' \
+      "DJI 4G"    '!need dji4ghub && dji4ghub compact'  # DJI4GHUB_LAUNCHER
 }
 
 # Wired diagnostics, a text-mode subset of LAN Devil (MIT). Seven entries, not
@@ -357,8 +364,8 @@ main_screen() {
     row2 4 "Notes" 8 "Network"
     row2 9 "Files"  0 "Logout"
     bsep
-    brow "  press a number, or d for DJI 4G" \
-         "${DIM}  press a number, or d for DJI 4G${R}"
+    brow "  press a number to select" \
+         "${DIM}  press a number to select${R}"
     bbot
 }
 
@@ -379,7 +386,6 @@ while :; do
       7) clear; tmux -f /etc/cz-tmux.conf new-session -A -s main ;;
       8) m_network ;;
       9) need cz-files && cz-files ;;
-      d|D) need dji4ghub && dji4ghub compact ;;  # DJI4GHUB_LAUNCHER
       0) do_logout ;;
     esac
 done

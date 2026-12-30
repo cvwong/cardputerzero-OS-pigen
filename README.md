@@ -23,9 +23,8 @@ to everything. Full shortcut reference: [docs/KEYMAP.md](docs/KEYMAP.md).
 | 5 | IR — receive, record and replay remote buttons (`cz-ir`) |
 | 6 | System — audio, display, screen timeout, hostname, calculator, power |
 | 7 | CLI — tmux session; `Alt+B` returns to the launcher |
-| 8 | Network — WiFi, wired Ethernet tool, Net Recon, SSH client |
+| 8 | Network — WiFi, wired Ethernet tool, Net Recon, SSH client, DJI 4G dongle |
 | 9 | Files — web-based file transfer (`cz-files`) |
-| d | DJI 4G — SMS and dongle hub (`dji4ghub compact`, vendored) |
 | 0 | Logout |
 
 Global keys: `Alt+P` / `Alt+M` switch between panel and monitor at the kernel

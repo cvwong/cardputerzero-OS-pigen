@@ -176,9 +176,12 @@ Installed the way the project's own installer does it:
   /etc/udev/rules.d/99-dji4g-hub.rules
                                 AT-port rule (99-dji4g-hub.rules here)
 
-The launcher entry in cz-menu-theme (key d) calls `dji4ghub compact`. It already
-carries the DJI4GHUB_LAUNCHER marker, so `dji4ghub install --target
-cardputer-zero` recognises it and does not patch the launcher a second time.
+The launcher entry in cz-menu-theme (Network, key 8, then entry 5) calls
+`dji4ghub compact`. It already carries the DJI4GHUB_LAUNCHER marker, so
+`dji4ghub install --target cardputer-zero` recognises it and does not patch the
+launcher a second time. The entry moved here from the main screen's `d` key;
+upstream's patch would still add a `d|D` branch, but the marker short-circuits it
+before it looks for the anchor.
 
 The backend is the separate upstream dji4g project; see
 ../dji4g-src/UPSTREAM. Its runtime packages (socat, isc-dhcp-client,

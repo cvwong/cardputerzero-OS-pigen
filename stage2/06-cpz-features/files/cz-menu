@@ -120,7 +120,8 @@ m_network() {
       "WiFi"      '!m_net' \
       "Eth Tool"  '!m_eth' \
       "Net Recon" 'cz-recon' \
-      "SSH"       'cz-ssh'
+      "SSH"       'cz-ssh' \
+      "DJI 4G"    '!need dji4ghub && dji4ghub compact'  # DJI4GHUB_LAUNCHER
 }
 
 # Wired diagnostics, a text-mode subset of LAN Devil (MIT). Seven entries: each

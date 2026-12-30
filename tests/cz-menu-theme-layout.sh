@@ -166,17 +166,24 @@ printf 'n'  | ask "Q?" >/dev/null; r3=$?
 printf '\n' | ask "Q?" >/dev/null; r4=$?
 beh=0; [ "$r1" = 0 ] && [ "$r2" = 0 ] && [ "$r3" = 1 ] && [ "$r4" = 1 ] || beh=1
 echo "ask accepts y/Y only (y=$r1 Y=$r2 n=$r3 enter=$r4): $([ $beh = 0 ] && echo OK || echo FAIL)"
-# All ten digit keys are taken, so DJI 4G gets `d`. It has no item row of its
-# own (the hint line advertises it), which keeps the main screen at 12 rows.
-# Require both sides of the contract plus the marker dj4ghub's installer looks
-# for: without it, that installer would add a second d|D) branch.
+# DJI 4G lives in the NETWORK submenu as its fifth entry. It used to be a `d`
+# key on the main screen; a dongle is a network interface, so it moved in with
+# WiFi/Eth/Recon/SSH and the main screen lost its hint line. Pin the entry, the
+# dispatch, the absence of the old main-screen branch, and the marker
+# dj4ghub's installer looks for (without it, that installer would patch a
+# second entry in).
 dj=0
-case "$main_s" in *"d for DJI 4G"*) ;; *) dj=1; echo "  !! main hint does not advertise d for DJI 4G";; esac
+case "$net_s" in *"DJI 4G"*) ;; *) dj=1; echo "  !! NETWORK submenu has no DJI 4G entry";; esac
+case "$main_s" in *"DJI 4G"*) dj=1; echo "  !! main screen still mentions DJI 4G";; esac
+for m in "$SRC" "$HERE/../stage2/06-cpz-features/files/cz-menu"; do
+    grep -q "\"DJI 4G\"[[:space:]]*'!need dji4ghub && dji4ghub compact'" "$m" \
+        || { dj=1; echo "  !! $(basename "$m"): DJI 4G entry does not dispatch dji4ghub compact"; }
+done
 grep -qE '^      d\|D\) need dji4ghub && dji4ghub compact' "$SRC" \
-    || { dj=1; echo "  !! main loop has no d|D) branch running dji4ghub compact"; }
+    && { dj=1; echo "  !! main loop still has the retired d|D) branch"; }
 grep -q 'DJI4GHUB_LAUNCHER' "$SRC" \
     || { dj=1; echo "  !! launcher lacks the DJI4GHUB_LAUNCHER marker"; }
-echo "DJI 4G key advertised in the hint and dispatched: $([ $dj = 0 ] && echo OK || echo FAIL)"
+echo "DJI 4G is a NETWORK entry and no longer a main-screen key: $([ $dj = 0 ] && echo OK || echo FAIL)"
 # SSH and Calculator live in submenus (Network / System), so the main screen
 # is untouched. Pin both entries and their dispatch in BOTH menus: the plain
 # fallback must stay in step with the themed default.

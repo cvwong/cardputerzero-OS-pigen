@@ -219,13 +219,19 @@ grep -qF 'the Cardputer console is 53 columns' "$APP_SRC/dji4ghub.py" \
     && ok "upstream still documents the 53-column console" \
     || bad "upstream's 53-column note is gone - re-measure the panel fit"
 
-echo "=== launcher: key d opens dji4ghub compact ==="
-grep -qF 'd|D) need dji4ghub && dji4ghub compact ;;  # DJI4GHUB_LAUNCHER' "$LAUNCHER" \
-    && ok "main loop dispatches d|D) to dji4ghub compact, marked for dj4ghub" \
-    || bad "launcher has no marked d|D) DJI 4G branch"
+echo "=== launcher: DJI 4G is a NETWORK submenu entry ==="
+grep -qF "\"DJI 4G\"    '!need dji4ghub && dji4ghub compact'  # DJI4GHUB_LAUNCHER" "$LAUNCHER" \
+    && ok "NETWORK submenu dispatches DJI 4G to dji4ghub compact, marked for dj4ghub" \
+    || bad "launcher has no marked DJI 4G NETWORK entry"
+grep -qF '"DJI 4G"' "$LAUNCHER" \
+    && ok "the DJI 4G entry is labelled" \
+    || bad "no DJI 4G label in the launcher"
+grep -qE '^      d\|D\) need dji4ghub' "$LAUNCHER" \
+    && bad "the retired d|D) main-screen branch is still present" \
+    || ok "the retired d|D) main-screen branch is gone"
 grep -qF 'd for DJI 4G' "$LAUNCHER" \
-    && ok "hint line advertises the d key" \
-    || bad "hint line does not advertise the d key"
+    && bad "the main screen still advertises the retired d key" \
+    || ok "the main screen no longer advertises a d key"
 bash -n "$LAUNCHER" 2>/dev/null \
     && ok "launcher parses (bash -n)" \
     || bad "launcher does not parse"

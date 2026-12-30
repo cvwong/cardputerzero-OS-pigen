@@ -293,8 +293,10 @@ printf '%s\n' "$tc" | grep -qF "'cz-recon'" && ok "and it runs cz-recon" \
 # Count matching LINES, not words: labels contain spaces ("Eth Tool"), so
 # `wc -w` on the joined label list overcounts and passes a budget it should fail.
 n=$(awk '/^m_network\(\)/,/^\}/' "$THEMED" | grep -coE '"[^"]+"')
-[ "$n" -eq 4 ] && ok "Network has exactly the 4 entries expected" \
-    || bad "expected 4 Network entries, counted $n - the counter or the menu changed"
+# WiFi, Eth Tool, Net Recon, SSH, DJI 4G. DJI 4G moved here from the main
+# screen's d key, so this count grows whenever a Network entry is added.
+[ "$n" -eq 5 ] && ok "Network has exactly the 5 entries expected" \
+    || bad "expected 5 Network entries, counted $n - the counter or the menu changed"
 [ "$n" -le 8 ] && ok "$n entries fits the 14-row panel budget (max 8)" \
     || bad "$n entries would overflow the 14-row panel"
 

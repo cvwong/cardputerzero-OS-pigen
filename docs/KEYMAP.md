@@ -16,9 +16,8 @@ names). The plain fallback `cz-menu` is documented at the bottom.
 | `5` | IR submenu | receive / record / replay IR buttons |
 | `6` | System submenu | audio, display, timeout, hostname, calculator, power |
 | `7` | CLI | tmux session `main` (`/etc/cz-tmux.conf`) |
-| `8` | Network submenu | WiFi, Eth Tool, Net Recon, SSH |
+| `8` | Network submenu | WiFi, Eth Tool, Net Recon, SSH, DJI 4G |
 | `9` | Files | `cz-files` (web transfer, gated by login session) |
-| `d` / `D` | DJI 4G | `dji4ghub compact` |
 | `0` | Logout | confirm `y/N`, then ends the session |
 
 ## Global keys (work anywhere)
@@ -142,6 +141,7 @@ The current setting is marked `(current)` and moves immediately on selection.
 | `2` | Eth Tool submenu |
 | `3` | Net Recon (`cz-recon`) |
 | `4` | SSH client (`cz-ssh`) |
+| `5` | DJI 4G dongle (`dji4ghub compact`) |
 | `0` | Back |
 
 #### `8` → `1` WiFi
@@ -176,9 +176,9 @@ The current setting is marked `(current)` and moves immediately on selection.
 
 ## Plain fallback (`cz-menu`)
 
-Same digit keys and submenus, with three differences:
+Same digit keys and submenus, including DJI 4G as the fifth Network entry,
+with two differences:
 
-- No `d` key — DJI 4G is only in the themed launcher.
 - System has no Screen timeout row: `1` Audio, `2` Display, `3` Hostname,
   `4` Calculator, `5` Power.
 - No standby / screen blanking.
