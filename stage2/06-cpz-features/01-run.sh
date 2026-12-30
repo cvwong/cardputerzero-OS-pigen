@@ -95,6 +95,14 @@ install -D -m 0755 files/cz-record "${ROOTFS_DIR}/usr/local/bin/cz-record"
 install -D -m 0755 files/cz-tasks "${ROOTFS_DIR}/usr/local/bin/cz-tasks"
 install -D -m 0644 files/cz-tasks-src/UPSTREAM "${ROOTFS_DIR}/usr/local/lib/cz-tasks/UPSTREAM"
 install -D -m 0644 files/cz-tasks-src/LICENSE  "${ROOTFS_DIR}/usr/local/lib/cz-tasks/LICENSE"
+# Pocket Notes (Notes -> Pocket Notes, main screen key 4): the vendored
+# pocket-note terminal app (cvwong/pocket-note, MIT) plus our cz-pocket launcher.
+# main.py is vendored verbatim; UPSTREAM/LICENSE travel with it as for cz-recon.
+# tests/test_app.py stays in the vendor tree as the re-vendor gate, not installed.
+install -D -m 0755 files/cz-pocket "${ROOTFS_DIR}/usr/local/bin/cz-pocket"
+install -D -m 0644 files/cz-pocket-src/main.py "${ROOTFS_DIR}/usr/local/lib/cz-pocket/main.py"
+install -D -m 0644 files/cz-pocket-src/UPSTREAM "${ROOTFS_DIR}/usr/local/lib/cz-pocket/UPSTREAM"
+install -D -m 0644 files/cz-pocket-src/LICENSE  "${ROOTFS_DIR}/usr/local/lib/cz-pocket/LICENSE"
 # File transfer web UI. The server lives in /usr/local/lib next to the theme
 # because cz-files launches it as a child rather than putting it on PATH.
 install -D -m 0755 files/cz-files "${ROOTFS_DIR}/usr/local/bin/cz-files"

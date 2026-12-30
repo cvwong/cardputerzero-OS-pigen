@@ -1,0 +1,43 @@
+#!/bin/bash
+# cz-pocket — Pocket Notes (notes + todo) for the panel console
+# (Notes -> Pocket Notes, main screen key 4).
+#
+# A thin launcher for the vendored pocket-note terminal app
+# (https://github.com/cvwong/pocket-note, MIT). The app itself is a curses
+# program the menu runs as a blocking child, exactly like cz-recon's curses
+# front end: it owns the terminal while it runs and curses.wrapper restores it
+# on exit, so there is no framebuffer or VT handoff to get wrong. See
+# /usr/local/lib/cz-pocket/UPSTREAM for the pin and why the original
+# framebuffer/Pillow version is deliberately not shipped.
+#
+# Pocket Notes combines a free-form notepad (~/notes.txt, autosaved after every
+# key) and a todo checklist (~/todos.json) in one app; TAB switches tabs and ESC
+# quits. This wrapper only translates the exit status.
+set -u
+
+# Overridable for the same reason cz-recon's LIB/PY and cz-ssh's SSH knobs are:
+# a hardcoded path discards the mocks tests put in front of it and makes the
+# vendored tree unrunnable straight from a checkout.
+LIB=${CZ_POCKET_LIB:-/usr/local/lib/cz-pocket}
+PY=${CZ_POCKET_PYTHON:-/usr/bin/python3}
+
+if [ ! -f "$LIB/main.py" ]; then
+    echo "cz-pocket: missing vendored source in $LIB" >&2
+    exit 1
+fi
+
+# -I so a stray PYTHONPATH in the login environment cannot shadow the app.
+# main.py is a single script importing only the standard library, so it creates
+# no local __pycache__ and needs no pycache_prefix (unlike cz-recon, which
+# imports vendored modules). It checks for a tty itself and exits 1 without one.
+#
+# Deliberately not exec: the exit status has to be translated. Both menus run a
+# command as `[ "$rc" -eq 100 ] || pause`, so 100 is the established "no
+# press-any-key needed" signal (cz-recon, cz-calc, cz-ssh). Pocket Notes returns
+# 0 on a clean ESC/Ctrl+C quit; map that to 100 so leaving it does not add a
+# pause. Every other status passes through unchanged, so a real failure (e.g.
+# "not a terminal") still holds its message on screen.
+"$PY" -I "$LIB/main.py"
+rc=$?
+[ "$rc" -eq 0 ] && exit 100
+exit "$rc"

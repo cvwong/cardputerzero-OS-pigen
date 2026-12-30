@@ -6,6 +6,10 @@ build*.log
 *.orig
 *.disabled
 
+# Python bytecode (vendored apps are tested in place; never ship compiled junk)
+__pycache__/
+*.pyc
+
 # Qwen directory
 .qwen/
 

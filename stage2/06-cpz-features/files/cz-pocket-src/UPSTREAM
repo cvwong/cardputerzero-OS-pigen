@@ -1,0 +1,86 @@
+Pocket Notes — vendored source provenance
+=========================================
+
+Upstream  https://github.com/cvwong/pocket-note
+Commit    7d093d5e07400ea5d49467da07a7f557bf9ec87c
+Date      2026-12-30T03:07:16Z
+Version   2.0.0 (interactive terminal UI)
+License   MIT, (c) 2026 New-Kringster — see LICENSE
+
+Upstream is the user's own repo. The app began as a standalone copy of the
+source shipped in the CardputerZero app-store package `pocket-notes` 1.0.0,
+published by New-Kringster on 2026-12-02 (the original .deb had no public source
+repo; main.py and the cz.py helper were extracted from it). The user added the
+Todo tab (v1.1.0) and then converted the whole app from a framebuffer/Pillow UI
+to an interactive curses terminal UI (v2.0.0, commit f69358b), removing cz.py
+and the Pillow dependency. 7d093d5 adds terminal screenshots to the README.
+
+Files taken from that commit (sha256 of the files AS SHIPPED HERE, all verbatim):
+
+  main.py            d6720d1fda0a2439894339219b5d3c88ef9ee6283936657e253b60fe95d66fc7  verbatim
+  tests/test_app.py  35f32a0e4c120a42ae9bb1d897d61fabfcfeabe9cc64085e587ad138cc25884b  verbatim
+  LICENSE            f48a99574c4c57a7abfefa6d3197731dde5f5eaa4187e8716c7253b3eeaaacaa  verbatim
+
+NO LOCAL PATCH. main.py is byte-identical to upstream; tests/cz-pocket.sh pins
+the blob hashes and the Commit line above and runs upstream's own unittest suite
+as the gate. Because the user owns upstream, a needed change is fixed there and
+re-vendored verbatim rather than patched here (the dj4ghub workflow).
+
+What is vendored, and what is ours
+----------------------------------
+main.py is the whole app: Notes and Todo tabs, keyboard handling, curses
+drawing, autosave. It imports only the standard library (curses, json, locale,
+os, sys) — no third-party packages, no Pillow, no `re`, no `logging`.
+
+tests/test_app.py is upstream's stdlib unittest suite (10 tests) for the notes,
+todo, wrapping and key logic. It runs headless (it drives App.handle_key
+directly, never curses.wrapper) and is the cheap gate before re-vendoring. It is
+kept in the vendor tree for that gate but is NOT installed on the device.
+
+/usr/local/bin/cz-pocket is OURS, not upstream: a thin bash launcher that runs
+the vendored main.py and translates a clean quit (exit 0) to exit 100, the cz
+menus' "no press-any-key needed" signal, passing every other status through. It
+is the same shape as cz-recon's wrapper. Upstream's own packaging/ launcher
+(exec python3 /usr/share/APPLaunch/apps/pocket-notes/main.py) targets the
+app-store/desktop path and is not used here.
+
+Why the terminal version, and not the framebuffer one
+-----------------------------------------------------
+The last framebuffer version is commit b0acd23 (v1.1.0). It drew RGB straight to
+the 320x170 panel via Pillow (cz.py) and read the keyboard from raw evdev, and
+depended on python3-pil. That is deliberately NOT shipped, for the same reason
+cz-recon ships only CV-Recon's curses front end and cz-eth is a text-mode subset
+of LAN Devil: a tool the cz menu launches must be a console program the menu can
+run as a blocking child, not something that takes the display and keyboard away
+from it. This image is console-first — the panel is fbcon on tty1, 01-run.sh
+purges cage/foot/seatd, and VT switching is a kernel keymap. A framebuffer app
+would paint over fbcon's surface and race the menu's own key reads, the class of
+bug that made the wavemon-on-tty2 monitor unreliable and got it removed. Pillow
+also risks the board's Python 3.13 regex/OOM trap on this 512 MB device.
+
+v2.0.0's curses UI needs none of that: it runs on the same tty the menu owns,
+curses.wrapper restores the terminal on exit, and the menu redraws. Verified on
+Python 3.13.5 (the device's interpreter): `import curses` works and the upstream
+suite passes 10/10.
+
+Data files
+----------
+Notes autosave to ~/notes.txt after every key; todos live in ~/todos.json
+(written atomically via a .tmp + os.replace). These are NOT the ~/tasks/todo.txt
++ done.txt files the retired cz-tasks used — the formats differ (plain todo.txt
+vs JSON) and there is no automatic migration.
+
+On-device caveat to check
+-------------------------
+main.py draws a few Unicode glyphs (─ for the header rule, ↑/↓ scroll markers,
+… for truncation). The box-drawing rule renders in the panel font; the arrows
+and ellipsis may not. Vendored verbatim, so if any glyph is missing on the panel
+it is an upstream fix (the user owns the repo), not a local patch.
+
+Re-vendor (manual; the build never fetches)
+------------------------------------------
+  git ls-remote https://github.com/cvwong/pocket-note   # vs the Commit line above
+  # copy main.py, tests/test_app.py, LICENSE from the new commit
+  # update the Commit line and the three blob hashes here AND in tests/cz-pocket.sh
+  python3 -m unittest discover -s stage2/06-cpz-features/files/cz-pocket-src/tests
+  bash tests/cz-pocket.sh && bash tests/cz-menu-theme-layout.sh
