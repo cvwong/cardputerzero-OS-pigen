@@ -42,6 +42,7 @@ timeout and wakes with any key, then `TAB`+`ENTER` to resume.
 | `tests/` | Host-side shell test suite (no device needed for most) |
 | `docs/` | Design notes, keymap, versioning, diagnostics |
 | `config.example` | Build configuration template |
+| `build-local.sh` | Wrapper that builds stages 0-2 only, the way CI does |
 | `preflight.sh` | Pre-build sanity check — silence means good |
 
 ## Building an image
@@ -53,6 +54,20 @@ cp config.example config   # then edit: hostname, locale, WiFi country, ...
 ./preflight.sh             # must print nothing
 sudo ./build.sh
 ```
+
+`sudo ./build.sh` builds every `stage*` directory, which includes upstream
+pi-gen's desktop stages 3-5: Firefox, Chromium, GIMP, KiCad and LibreOffice
+arrive through the `rpd-*` meta-packages and are wasted on a console image
+(stage2 exports the only artifact either way). Use `build-local.sh` instead
+to build just stages 0-2, the way CI does:
+
+```bash
+sudo ./build-local.sh
+```
+
+It sets `STAGE_LIST` rather than touching the stages, so no `SKIP` files are
+created and there is nothing to clean up. `config`, `VERSION`, `preflight.sh`
+and the `work/` cache behave exactly as a direct `build.sh` run.
 
 Finished images land in `deploy/` as
 `cardputerzero-<version>-console-<hash>-lite.img.xz`. The version comes from
