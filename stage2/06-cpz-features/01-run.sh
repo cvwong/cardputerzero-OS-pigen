@@ -87,14 +87,6 @@ install -D -m 0755 files/cz-menu "${ROOTFS_DIR}/usr/local/bin/cz-menu"
 install -D -m 0755 files/cz-menu-theme "${ROOTFS_DIR}/usr/local/bin/cz-menu-theme"
 install -D -m 0755 files/cz-ir "${ROOTFS_DIR}/usr/local/bin/cz-ir"
 install -D -m 0755 files/cz-record "${ROOTFS_DIR}/usr/local/bin/cz-record"
-# Task list and one-line notes (Notes -> Task list / Notepad, main screen key 4).
-# A text port of TaskZero's todo.txt engine: original bash, no upstream source
-# file is vendored, but the format semantics and the durability model are
-# upstream's design under MIT, so UPSTREAM and LICENSE travel with it exactly as
-# they do for cz-recon. 0644 because they are read, never executed.
-install -D -m 0755 files/cz-tasks "${ROOTFS_DIR}/usr/local/bin/cz-tasks"
-install -D -m 0644 files/cz-tasks-src/UPSTREAM "${ROOTFS_DIR}/usr/local/lib/cz-tasks/UPSTREAM"
-install -D -m 0644 files/cz-tasks-src/LICENSE  "${ROOTFS_DIR}/usr/local/lib/cz-tasks/LICENSE"
 # Pocket Notes (Notes -> Pocket Notes, main screen key 4): the vendored
 # pocket-note terminal app (cvwong/pocket-note, MIT) plus our cz-pocket launcher.
 # main.py is vendored verbatim; UPSTREAM/LICENSE travel with it as for cz-recon.

@@ -190,22 +190,20 @@ for m in "$SRC" "$HERE/../stage2/06-cpz-features/files/cz-menu"; do
         || { sc=1; echo "  !! $(basename "$m"): Calculator entry does not dispatch cz-calc"; }
 done
 echo "SSH/Calculator entries present and dispatched in both menus: $([ $sc = 0 ] && echo OK || echo FAIL)"
-# Key 4 stopped launching cz-record directly and now opens a submenu that the
-# Recorder moved INTO, so pin all three entries plus the key-4 dispatch in BOTH
+# Key 4 opens a Notes submenu: Pocket Notes (the vendored pocket-note app, via
+# cz-pocket) and the Recorder. Pin both entries plus the key-4 dispatch in BOTH
 # menus. A relocated entry is easy to drop or to leave pointing at the old
-# direct launch, and the label/action pairing check above only covers the main
-# screen, not what a submenu dispatches.
+# launch, and the label/action pairing check above only covers the main screen,
+# not what a submenu dispatches.
 nsub=0
-for lbl in "Task list" "Notepad" "Recorder"; do
+for lbl in "Pocket Notes" "Recorder"; do
     case "$notes_s" in *"$lbl"*) ;; *) nsub=1; echo "  !! NOTES submenu lost the $lbl entry";; esac
 done
 # bn, not b: b holds the AUDIO submenu check result and feeds the final tally.
 for m in "$SRC" "$HERE/../stage2/06-cpz-features/files/cz-menu"; do
     bn=$(basename "$m")
-    grep -q "\"Task list\"[[:space:]]*'cz-tasks todo'" "$m" \
-        || { nsub=1; echo "  !! $bn: Task list does not dispatch cz-tasks todo"; }
-    grep -q "\"Notepad\"[[:space:]]*'cz-tasks notes'" "$m" \
-        || { nsub=1; echo "  !! $bn: Notepad does not dispatch cz-tasks notes"; }
+    grep -q "\"Pocket Notes\"[[:space:]]*'cz-pocket'" "$m" \
+        || { nsub=1; echo "  !! $bn: Pocket Notes does not dispatch cz-pocket"; }
     grep -q "\"Recorder\"[[:space:]]*'!cz-record'" "$m" \
         || { nsub=1; echo "  !! $bn: Recorder does not dispatch cz-record"; }
     grep -q '^      4) m_notes ;;' "$m" \

@@ -12,7 +12,7 @@ names). The plain fallback `cz-menu` is documented at the bottom.
 | `1` | Camera | `cz-camera` (only when a camera is detected) |
 | `2` | Music | `cmus` |
 | `3` | News | `cz-news` (newsboat) |
-| `4` | Notes submenu | task list, notepad, voice recorder |
+| `4` | Notes submenu | Pocket Notes (notes + todo), voice recorder |
 | `5` | IR submenu | receive / record / replay IR buttons |
 | `6` | System submenu | audio, display, timeout, hostname, calculator, power |
 | `7` | CLI | tmux session `main` (`/etc/cz-tmux.conf`) |
@@ -47,14 +47,23 @@ same timeout. A pocket keypress cannot resume the menu — only `TAB`+`ENTER`.
 
 | Key | Function |
 |-----|----------|
-| `1` | Task list (`cz-tasks todo`) |
-| `2` | Notepad (`cz-tasks notes`) |
-| `3` | Recorder (`cz-record`) — voice memos, unchanged, one press deeper than before |
+| `1` | Pocket Notes (`cz-pocket`) — notes + todo |
+| `2` | Recorder (`cz-record`) — voice memos |
 | `0` | Back |
 
-The task list and the notepad are the same `~/tasks/todo.txt` file seen through
-different views; a note is a line whose text begins `Note:`. Their in-app keys
-are in [docs/TASKS.md](TASKS.md).
+Pocket Notes is one curses app (vendored from `cvwong/pocket-note`) with two
+tabs: a free-form notepad autosaved to `~/notes.txt` after every key, and a todo
+checklist in `~/todos.json`. In-app keys:
+
+| Key | Action |
+|-----|--------|
+| `TAB` | Switch between the Notes and Todo tabs |
+| `ESC` / `Ctrl+C` | Quit back to this submenu |
+| Notes: type / `ENTER` / `BACKSPACE` | Append text / newline / delete last character |
+| Todo: type, then `ENTER` | Draft a todo, then add it to the list |
+| Todo: `UP` / `DOWN` | Select a todo |
+| Todo: `SPACE` | Toggle the selected todo done (when the draft is empty) |
+| Todo: `DEL` | Delete the selected todo (when the draft is empty) |
 
 ### `5` IR
 
@@ -172,7 +181,7 @@ Same digit keys and submenus, with three differences:
   `4` Calculator, `5` Power.
 - No standby / screen blanking.
 
-Interactive tools opened from the launcher (camera, cmus, newsboat, task list,
-notepad, recorder, calculator, SSH, Net Recon, DJI 4G, Files) have their own
+Interactive tools opened from the launcher (camera, cmus, newsboat, Pocket
+Notes, recorder, calculator, SSH, Net Recon, DJI 4G, Files) have their own
 in-app keys; this document covers the launcher and the system-wide keys only.
-The task list and notepad keys are in [docs/TASKS.md](TASKS.md).
+Pocket Notes' in-app keys are in the `4` Notes section above.

@@ -151,9 +151,8 @@ m_ir() {
 # which carries the reasoning for the grouping and the `!` on the Recorder).
 m_notes() {
     menu NOTES main \
-      "Task list" 'cz-tasks todo' \
-      "Notepad"   'cz-tasks notes' \
-      "Recorder"  '!cz-record'
+      "Pocket Notes" 'cz-pocket' \
+      "Recorder"     '!cz-record'
 }
 
 m_system() {

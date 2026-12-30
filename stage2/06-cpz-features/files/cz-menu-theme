@@ -290,22 +290,21 @@ m_ir() {
 }
 
 
-# Key 4 on the main screen, where the Recorder used to live directly. The three
-# ways to capture something the device can hold on to now share one door: a task
-# list, a one-line notepad (both plain todo.txt files under ~/tasks, editable
-# from a desktop) and the voice recorder.
+# Key 4 on the main screen, where the Recorder used to live directly. Two ways
+# to capture something the device keeps share one door: Pocket Notes (a curses
+# notes + todo app, ~/notes.txt and ~/todos.json, vendored from
+# cvwong/pocket-note) and the voice recorder.
 #
 # The Recorder keeps the `!` prefix so it returns straight here without a
 # "press any key" step - which is exactly how key 4 behaved when cz-record was
 # launched from the main loop, and cz-record already pauses internally after
-# playing or deleting. cz-tasks needs no prefix: it exits 100 on a clean quit,
+# playing or deleting. cz-pocket needs no prefix: it exits 100 on a clean quit,
 # the menus' "no press-any-key needed" signal, and any other status still holds
 # its message on screen.
 m_notes() {
     menu NOTES main \
-      "Task list" 'cz-tasks todo' \
-      "Notepad"   'cz-tasks notes' \
-      "Recorder"  '!cz-record'
+      "Pocket Notes" 'cz-pocket' \
+      "Recorder"     '!cz-record'
 }
 
 m_system() {
