@@ -34,7 +34,7 @@ done
 ok "all cz-pocket files present"
 
 # ------------------------------------------------------------- provenance ----
-COMMIT=7d093d5e07400ea5d49467da07a7f557bf9ec87c
+COMMIT=dfc135031e49ee4e802f71ee8beada808e96eb74
 grep -qE "^Commit    ${COMMIT}\$" "$UPSTREAM" \
     && ok "UPSTREAM pins commit $COMMIT" || bad "UPSTREAM Commit line missing/mismatched"
 ck "UPSTREAM names the upstream repo" "github.com/cvwong/pocket-note" "$(cat "$UPSTREAM")"
@@ -44,8 +44,8 @@ pin() { # <file> <expected-sha> <label>
     if [ "$got" = "$2" ]; then ok "$3 verbatim ($2)"
     else bad "$3 hash drift: want $2 got $got"; fi
 }
-pin "$SRC/main.py"           d6720d1fda0a2439894339219b5d3c88ef9ee6283936657e253b60fe95d66fc7 "main.py"
-pin "$SRC/tests/test_app.py" 35f32a0e4c120a42ae9bb1d897d61fabfcfeabe9cc64085e587ad138cc25884b "tests/test_app.py"
+pin "$SRC/main.py"           ee727bdd53a20ffbbd267887b769207e6f2b55fbe610bdaf20bad7dcfa8352f8 "main.py"
+pin "$SRC/tests/test_app.py" b05daa37260c2bb79aeee37c011764d5bd742a8d0c892526a674b32fc8e20784 "tests/test_app.py"
 pin "$SRC/LICENSE"           f48a99574c4c57a7abfefa6d3197731dde5f5eaa4187e8716c7253b3eeaaacaa "LICENSE"
 # The blob pins above already prove byte-exactness; this guards the provenance
 # note itself against a stray patch marker being introduced.
@@ -56,7 +56,7 @@ if grep -q 'LOCAL PATCH' "$SRC/main.py"; then bad "main.py carries a LOCAL PATCH
 # PYTHONDONTWRITEBYTECODE keeps it from leaving __pycache__ in the vendor tree.
 out=$(PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s "$SRC/tests" 2>&1); rc=$?
 [ "$rc" = 0 ] && ok "upstream unittest suite passes" || bad "upstream unittest suite failed (rc=$rc): $out"
-ck "suite ran the expected 10 tests" "Ran 10 tests" "$out"
+ck "suite ran the expected 25 tests" "Ran 25 tests" "$out"
 ck "suite reports OK" "OK" "$out"
 # The app must stay stdlib-only: no Pillow / re / logging import sneaking in
 # (the board's Python 3.13 regex OOM makes re/logging dangerous here).

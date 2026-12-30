@@ -2,9 +2,9 @@ Pocket Notes — vendored source provenance
 =========================================
 
 Upstream  https://github.com/cvwong/pocket-note
-Commit    7d093d5e07400ea5d49467da07a7f557bf9ec87c
-Date      2026-12-30T03:07:16Z
-Version   2.0.0 (interactive terminal UI)
+Commit    dfc135031e49ee4e802f71ee8beada808e96eb74
+Date      2026-12-30T11:53:52Z
+Version   2.1.0 (interactive terminal UI, add Save As)
 License   MIT, (c) 2026 New-Kringster — see LICENSE
 
 Upstream is the user's own repo. The app began as a standalone copy of the
@@ -17,8 +17,8 @@ and the Pillow dependency. 7d093d5 adds terminal screenshots to the README.
 
 Files taken from that commit (sha256 of the files AS SHIPPED HERE, all verbatim):
 
-  main.py            d6720d1fda0a2439894339219b5d3c88ef9ee6283936657e253b60fe95d66fc7  verbatim
-  tests/test_app.py  35f32a0e4c120a42ae9bb1d897d61fabfcfeabe9cc64085e587ad138cc25884b  verbatim
+  main.py            ee727bdd53a20ffbbd267887b769207e6f2b55fbe610bdaf20bad7dcfa8352f8  verbatim
+  tests/test_app.py  b05daa37260c2bb79aeee37c011764d5bd742a8d0c892526a674b32fc8e20784  verbatim
   LICENSE            f48a99574c4c57a7abfefa6d3197731dde5f5eaa4187e8716c7253b3eeaaacaa  verbatim
 
 NO LOCAL PATCH. main.py is byte-identical to upstream; tests/cz-pocket.sh pins
@@ -61,12 +61,14 @@ also risks the board's Python 3.13 regex/OOM trap on this 512 MB device.
 v2.0.0's curses UI needs none of that: it runs on the same tty the menu owns,
 curses.wrapper restores the terminal on exit, and the menu redraws. Verified on
 Python 3.13.5 (the device's interpreter): `import curses` works and the upstream
-suite passes 10/10.
+suite passes 25/25 (10 from 2.0.0 plus 15 added for Save As).
 
 Data files
 ----------
-Notes autosave to ~/notes.txt after every key; todos live in ~/todos.json
-(written atomically via a .tmp + os.replace). These are NOT the ~/tasks/todo.txt
+Notes autosave to ~/notes.txt after every key; Ctrl+O Save As switches them to
+any name and path, remembered in ~/.config/pocket-notes.json (falls back to
+~/notes.txt when absent). Todos live in ~/todos.json (written atomically via a
+.tmp + os.replace). These are NOT the ~/tasks/todo.txt
 + done.txt files the retired cz-tasks used — the formats differ (plain todo.txt
 vs JSON) and there is no automatic migration.
 

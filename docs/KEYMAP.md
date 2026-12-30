@@ -53,13 +53,15 @@ same timeout. A pocket keypress cannot resume the menu — only `TAB`+`ENTER`.
 
 Pocket Notes is one curses app (vendored from `cvwong/pocket-note`) with two
 tabs: a free-form notepad autosaved to `~/notes.txt` after every key, and a todo
-checklist in `~/todos.json`. In-app keys:
+checklist in `~/todos.json`. The Notes tab can switch to another file with Save
+As; that path is remembered in `~/.config/pocket-notes.json`. In-app keys:
 
 | Key | Action |
 |-----|--------|
 | `TAB` | Switch between the Notes and Todo tabs |
 | `ESC` / `Ctrl+C` | Quit back to this submenu |
 | Notes: type / `ENTER` / `BACKSPACE` | Append text / newline / delete last character |
+| Notes: `Ctrl+O` | Save As — name the notes file and choose its folder; `ENTER` saves, `ESC` cancels |
 | Todo: type, then `ENTER` | Draft a todo, then add it to the list |
 | Todo: `UP` / `DOWN` | Select a todo |
 | Todo: `SPACE` | Toggle the selected todo done (when the draft is empty) |
