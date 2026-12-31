@@ -2,24 +2,33 @@ dj4ghub — vendored source provenance
 ====================================
 
 Upstream  https://github.com/cvwong/dj4ghub
-Commit    81f42814f1b41c85d5f4ca6a6f6f72f261a7c857
-Date      2026-12-31T22:27:13+08:00
-Version   2.11.1
+Commit    f0563bb6f6ef97d2903f2affc9b215b4f6e180b1
+Date      2026-12-31T22:38:08+08:00
+Version   2.11.2
 License   MIT, (c) 2026 cvwong — see LICENSE
 
 Files taken from that commit (sha256 of the files AS SHIPPED HERE):
 
-  dji4ghub.py  29ed76ab0f4b09dfa7c906e57dbb40168abdab46de7b96845754c68ce05f7644  verbatim
+  dji4ghub.py  d541476c81a2b4bba703d1e7dda1ff79791e7329c18886d4c1ad597c8fa78d60  verbatim
   LICENSE      0dabdcd5266e4f19ff47489154ee93cbc07e2efc6db06cd8520cbb53d44e4d3f  verbatim
 
 Both files are upstream verbatim — nothing in this directory is locally modified,
 so a future bump is a plain copy plus a new pin. Verified at vendor time with
-`git show 81f4281:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
+`git show f0563bb:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
 `grep -c 'LOCAL PATCH'` (zero).
 
 History of the pin
 
-  2.11.1  81f4281 verbatim, current. The compact card paired keys as left
+  2.11.2  f0563bb verbatim, current. The SMS composer replaced input() - a
+          single logical line the terminal wraps for display, so Backspace at
+          a wrapped line's end redrew one visual row and looked unable to climb
+          back up - with read_multiline(), a field that redraws its whole
+          wrapped body after every key and reports a character/line count.
+          ENTER sends (a console delivers Ctrl+Enter as a plain CR, so a send
+          bound there would be unreachable), Ctrl+J inserts a newline, Esc
+          cancels. Multi-line bodies reach dji4g intact. Upstream suite: 165.
+
+  2.11.1  81f4281 verbatim. The compact card paired keys as left
           [1,3,5,8] against right [2,4,7,9], so it rendered 1 2 / 3 4 / 5 7 /
           8 9 - 5 beside 7, 6 unused, and the sequence looked broken when read
           down the panel. Rows are now consecutive pairs (1 2 / 3 4 / 5 6 / 7 8)
