@@ -2,22 +2,31 @@ dj4ghub — vendored source provenance
 ====================================
 
 Upstream  https://github.com/cvwong/dj4ghub
-Commit    9e225ab4f83fb110c0773884e70232d31464eefb
-Date      2026-12-25T20:06:29+08:00
-Version   2.11.0
+Commit    81f42814f1b41c85d5f4ca6a6f6f72f261a7c857
+Date      2026-12-31T22:27:13+08:00
+Version   2.11.1
 License   MIT, (c) 2026 cvwong — see LICENSE
 
 Files taken from that commit (sha256 of the files AS SHIPPED HERE):
 
-  dji4ghub.py  71497da2654f09f4e42d858788820835f208f774a29fa43b2e8f606306ea80c8  verbatim
+  dji4ghub.py  29ed76ab0f4b09dfa7c906e57dbb40168abdab46de7b96845754c68ce05f7644  verbatim
   LICENSE      0dabdcd5266e4f19ff47489154ee93cbc07e2efc6db06cd8520cbb53d44e4d3f  verbatim
 
 Both files are upstream verbatim — nothing in this directory is locally modified,
 so a future bump is a plain copy plus a new pin. Verified at vendor time with
-`git show 9e225ab:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
+`git show 81f4281:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
 `grep -c 'LOCAL PATCH'` (zero).
 
 History of the pin
+
+  2.11.1  81f4281 verbatim, current. The compact card paired keys as left
+          [1,3,5,8] against right [2,4,7,9], so it rendered 1 2 / 3 4 / 5 7 /
+          8 9 - 5 beside 7, 6 unused, and the sequence looked broken when read
+          down the panel. Rows are now consecutive pairs (1 2 / 3 4 / 5 6 / 7 8)
+          with Back on 8, still 53 columns x 11 lines; the text menu was
+          renumbered to match (6 Diagnostic, 7 Set APN, 8 Exit) and keeps 9 as
+          an alias. Card captions moved from gray \033[90m to bright cyan
+          \033[96m to match the launcher theme. Upstream suite: 163 passed.
 ------------------
   2.8.0   d6c045ab23bb63f44ac609109f9ed3c8d2d3a145  vendored in 00cba94 with a
           LOCAL PATCH (upstream blob 16923a35b0d8…cb41790, patched blob
