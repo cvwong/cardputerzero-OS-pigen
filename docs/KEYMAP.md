@@ -11,7 +11,7 @@ names). The plain fallback `cz-menu` is documented at the bottom.
 |-----|----------|-----------|
 | `1` | Camera | `cz-camera` (only when a camera is detected) |
 | `2` | Music | `cz-music` — cmus seeded for the panel, plus a now-playing line |
-| `3` | News | `cz-news` (newsboat) |
+| `3` | News | `cz-news` (newsboat) — `add` / `check` / `list` subcommands |
 | `4` | Notes submenu | Pocket Notes (notes + todo), voice recorder |
 | `5` | Calendar | `cz-cal` — month grid, events from `~/calendar/*.ics` |
 | `6` | System submenu | audio, display, timeout, hostname, calculator, IR, power |
@@ -217,6 +217,26 @@ The CLI surface exists for the launcher and scripts:
 `cz-*` tool. musikcube was evaluated as the model for this and rejected as the
 engine: Debian dropped its package after bullseye, and its "armv8" release is
 actually a 32-bit armhf build this arm64 image has no runtime for.
+
+### `3` News
+
+newsboat is the reader: read state, offline article cache and a curses UI built
+for terminals this size. `cz-news` seeds `~/.newsboat/{urls,config}` on first
+run and adds three subcommands:
+
+| Subcommand | Action |
+|------------|--------|
+| `cz-news` | Read — execs newsboat |
+| `cz-news add <page-or-feed>` | Add a URL, resolving a site homepage to the feed declared in its `<head>` |
+| `cz-news check` | Fetch every subscribed feed in parallel; report `OK` / `FAIL` per feed and exit non-zero if any is dead |
+| `cz-news list` | Print the subscribed URLs |
+
+Autodiscovery and per-feed error isolation come from
+[seenaburns/picofeed](https://github.com/seenaburns/picofeed) (MIT) as a
+reference. picofeed itself is a 369-line one-shot RSS printer with no pager, no
+read state and a hardcoded 70-column layout, so newsboat stays the engine and
+only those two ideas are adopted. `cz-feeds` is the stdlib-Python helper behind
+both (`discover` / `check`).
 
 ### `9` Files
 

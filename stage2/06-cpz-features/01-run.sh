@@ -159,6 +159,7 @@ apt-get install -y /tmp/camera.deb
 rm -f /tmp/camera.deb
 CHROOT
 install -D -m 0755 files/cz-news          "${ROOTFS_DIR}/usr/local/bin/cz-news"
+install -D -m 0755 files/cz-feeds         "${ROOTFS_DIR}/usr/local/bin/cz-feeds"
 install -D -m 0644 files/newsboat-urls    "${ROOTFS_DIR}/usr/share/cz/newsboat-urls"
 install -D -m 0644 files/newsboat-config  "${ROOTFS_DIR}/usr/share/cz/newsboat-config"
 install -D -m 0755 files/cz-wifi "${ROOTFS_DIR}/usr/local/bin/cz-wifi"
