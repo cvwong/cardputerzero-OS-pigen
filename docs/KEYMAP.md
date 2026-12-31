@@ -31,6 +31,13 @@ names). The plain fallback `cz-menu` is documented at the bottom.
 | `TAB` then `ENTER` | Resume from the STANDBY notice — returns to the **main** screen, not the submenu you left |
 | `y` / `Y` | Yes in confirmation dialogs (logout, reboot); any other key = no |
 
+### Panel colours
+
+Captions, hints and secondary text use the theme's `DIM` colour, which is
+**bright cyan** (`\e[96m`, changed from gray `\e[90m` at 3.3) so they stay
+readable on the panel. Titles and accents are cyan, option numbers yellow,
+labels white, borders blue.
+
 Standby: the panel blanks after the configured idle timeout (System → Screen
 timeout). Waking shows the notice; if nothing is pressed it re-blanks on the
 same timeout. A pocket keypress cannot resume the menu — only `TAB`+`ENTER`.
