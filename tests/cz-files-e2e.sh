@@ -151,16 +151,32 @@ out=$(printf '0' | bash "$CZ" 2>&1)
 boxed "FILES menu" "$out"
 s=$(strip "$out")
 has "$s" "FILES" "menu title is FILES"
-has "$s" "1 Start web server" "offers Start web server"
+has "$s" "1 Start web server" "offers Start web server while stopped"
 has "$s" "2 Shared folder" "offers changing the shared folder"
 has "$s" "3 Browse files" "offers browsing"
 has "$s" "0 Back (stops server)" "Back says it stops the server"
 hasnt "$s" "New token" "the token menu entry is gone"
 has "$s" "sign in: $(id -un)" "shows which device account to sign in as"
 has "$s" "device password" "says the sign-in uses the device password"
-has "$s" "http://" "shows the URL to visit"
 has "$s" "$ROOT" "shows the shared root"
+# Entering the menu no longer starts the server: it is a write/delete endpoint
+# on the LAN, and merely opening Files should not expose one.
+hasnt "$s" "http://" "does NOT start the server on entry (no URL shown)"
+if port_open "$P"; then bad "ENTRY LEAK: the server listens as soon as Files opens"; else ok "no server listens on entry"; fi
 if port_open "$P"; then bad "LEAK: leaving the menu left the server listening"; else ok "leaving the menu stopped the server"; fi
+
+echo "=== row 1 toggles start / stop ==="
+P=$(free_port); export CZ_FILES_PORT="$P"
+# '1' starts, '1' again stops, '0' exits. Two keystrokes, one session.
+out=$(printf '110' | bash "$CZ" 2>&1)
+s=$(strip "$out")
+has "$s" "1 Start web server" "the first screen offers Start"
+has "$s" "1 Stop web server" "after pressing 1 the row reads Stop web server"
+has "$s" "web server: running" "the status line reports it running"
+has "$s" "web server: stopped" "and after pressing 1 again, stopped"
+# After the second '1' the server must be down again while the menu is still
+# open — checked from a screen captured after that keystroke.
+if port_open "$P"; then bad "LEAK: the server was still listening when the menu exited"; else ok "the second 1 stopped the server"; fi
 
 echo "=== changing the shared folder ==="
 mkdir -p "$WORK/other"; echo "elsewhere" > "$WORK/other/o.txt"

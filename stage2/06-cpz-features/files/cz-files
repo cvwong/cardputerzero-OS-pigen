@@ -167,12 +167,10 @@ do_menu() {
         fail_screen "python3 missing" "the web UI needs python3"
         return 1
     fi
-    if ! ensure_server; then
-        local why; why=$(no_wifi_reason)
-        if [ -n "$why" ]; then fail_screen "No WiFi" "$why"
-        else fail_screen "Server failed to start" "$(head -1 "$LOG" 2>/dev/null)"; fi
-        return 1
-    fi
+    # The server is NOT started on entry. It is a write/delete endpoint on the
+    # LAN, and opening Files to browse or change the folder should not expose
+    # one. Row 1 is the switch: it reads "Start web server" while stopped and
+    # "Stop web server" while running, and does exactly that.
     while :; do
         hdr "FILES" main
         if server_up; then
@@ -187,19 +185,29 @@ do_menu() {
              "  ${DIM}sign in:${R} ${LBL}$USER_NAME${R} ${DIM}+ device password${R}"
         info "$(printf '  root %-26.26s %5s free' "${ROOT/#$HOME/\~}" "$(free_space)")" \
              "$(printf '  %sroot %-26.26s%s %s%5s free%s' "$DIM" "${ROOT/#$HOME/\~}" "$R" "$LBL" "$(free_space)" "$R")"
-        row1 1 "Start web server"
+        if server_up; then
+            row1 1 "Stop web server"
+        else
+            row1 1 "Start web server"
+        fi
         row1 2 "Shared folder"
         row1 3 "Browse files"
         row1 0 "Back (stops server)"
         bbot
         read -r -n1 -s k || return
         case "$k" in
-          1) if ! ensure_server; then
+          1) if server_up; then
+                 stop_server
+             elif ! ensure_server; then
                  local why; why=$(no_wifi_reason)
                  if [ -n "$why" ]; then fail_screen "No WiFi" "$why"
                  else fail_screen "Server failed to start" "$(head -1 "$LOG" 2>/dev/null)"; fi
              fi ;;
-          2) if prompt_path; then ensure_server; fi ;;
+          # Changing the folder on a running server restarts it so it serves
+          # the new root; on a stopped one it stays stopped, matching row 1.
+          2) if prompt_path; then
+                 if server_up; then ensure_server; fi
+             fi ;;
           3) do_browse ;;
           0) return ;;
         esac

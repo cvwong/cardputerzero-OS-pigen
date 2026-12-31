@@ -279,10 +279,14 @@ The Files web server uses the same rule.
 
 | Key | Function |
 |-----|----------|
-| `1` | Start the web server (prints the URL to open on your phone/PC) |
+| `1` | Start / stop the web server (the row label follows the current state) |
 | `2` | Change the shared folder |
 | `3` | Browse files |
 | `0` | Back — stops the server |
+
+The server is **not started when Files opens**: it is a write/delete endpoint on
+the LAN, so row `1` is the switch, showing `Start web server` while stopped and
+`Stop web server` while running. Closing the menu always stops it.
 
 The web UI listens on the **WiFi** interface's address only. It does not follow
 the route table, so a connected DJI 4G dongle is never used for the URL even
