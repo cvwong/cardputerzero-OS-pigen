@@ -144,7 +144,7 @@ echo "  rendered=[$(echo $rendered | tr -s ' ')] dispatched=[$(echo $dispatched 
 # label with a marker that must appear in the command its key dispatches.
 declare -A EXPECT=( [Camera]=cz-camera [Music]=cz-music [News]=cz-news
                     [Notes]=m_notes [System]=m_system
-                    [Calendar]=m_cal
+                    [Calendar]=cz-cal
                     [CLI]=tmux [Network]=m_network [Files]=cz-files [Logout]=do_logout )
 CASELINES=$(grep -E '^      [0-9]\)' "$SRC" | sed 's/^      //')
 pair=0
@@ -192,6 +192,16 @@ sc=0
 case "$net_s" in *"SSH"*) ;; *) sc=1; echo "  !! NETWORK submenu lost the SSH entry";; esac
 case "$sys_s" in *"Calculator"*) ;; *) sc=1; echo "  !! SYSTEM submenu lost the Calculator entry";; esac
 case "$sys_s" in *" IR"*) ;; *) sc=1; echo "  !! SYSTEM submenu has no IR entry";; esac
+# Key 5 opens the calendar itself, and ESC from it lands in the Calendar
+# submenu: the dispatch must run cz-cal and then enter m_cal, in both menus.
+cal=0
+for m in "$SRC" "$HERE/../stage2/06-cpz-features/files/cz-menu"; do
+    grep -q '5) need cz-cal && cz-cal; m_cal ;;' "$m" \
+        || { cal=1; echo "  !! $(basename "$m"): key 5 does not open cz-cal then the submenu"; }
+done
+grep -q '5) m_cal ;;' "$SRC" \
+    && { cal=1; echo "  !! key 5 still goes straight to the submenu only"; } || true
+echo "key 5 opens the calendar, ESC lands in its submenu: $([ $cal = 0 ] && echo OK || echo FAIL)"
 for m in "$SRC" "$HERE/../stage2/06-cpz-features/files/cz-menu"; do
     grep -q "\"SSH\"[[:space:]]*'cz-ssh'" "$m" \
         || { sc=1; echo "  !! $(basename "$m"): SSH entry does not dispatch cz-ssh"; }
@@ -222,4 +232,4 @@ for m in "$SRC" "$HERE/../stage2/06-cpz-features/files/cz-menu"; do
 done
 echo "Notes submenu entries present and dispatched in both menus: $([ $nsub = 0 ] && echo OK || echo FAIL)"
 echo
-if [ "$a" = 0 ] && [ "$b" = 0 ] && [ "$s" = 0 ] && [ "$d" = 0 ] && [ "$c" = 0 ] && [ "$n" = 0 ] && [ "$e" = 0 ] && [ "$nt" = 0 ] && [ "$beh" = 0 ] && [ "$st" = 0 ] && [ "$bind" = 0 ] && [ "$sig" = 0 ] && [ "$pair" = 0 ] && [ "$dj" = 0 ] && [ "$sc" = 0 ] && [ "$nsub" = 0 ]; then echo "LAYOUT OK"; else echo "LAYOUT PROBLEM"; exit 1; fi
+if [ "$a" = 0 ] && [ "$b" = 0 ] && [ "$s" = 0 ] && [ "$d" = 0 ] && [ "$c" = 0 ] && [ "$n" = 0 ] && [ "$e" = 0 ] && [ "$nt" = 0 ] && [ "$beh" = 0 ] && [ "$st" = 0 ] && [ "$bind" = 0 ] && [ "$sig" = 0 ] && [ "$pair" = 0 ] && [ "$dj" = 0 ] && [ "$sc" = 0 ] && [ "$nsub" = 0 ] && [ "$cal" = 0 ]; then echo "LAYOUT OK"; else echo "LAYOUT PROBLEM"; exit 1; fi

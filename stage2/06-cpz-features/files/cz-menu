@@ -225,7 +225,7 @@ while :; do
       2) need cz-music && cz-music ;;
       3) need newsboat && cz-news ;;
       4) m_notes ;;
-      5) m_cal ;;
+      5) need cz-cal && cz-cal; m_cal ;;
       6) m_system ;;
       7) clear; tmux -f /etc/cz-tmux.conf new-session -A -s main ;;
       8) m_network ;;

@@ -13,7 +13,7 @@ names). The plain fallback `cz-menu` is documented at the bottom.
 | `2` | Music | `cz-music` — cmus seeded for the panel, plus a now-playing line |
 | `3` | News | `cz-news` (newsboat) — `add` / `check` / `list` subcommands |
 | `4` | Notes submenu | Pocket Notes (notes + todo), voice recorder |
-| `5` | Calendar | `cz-cal` — month grid, events from `~/calendar/*.ics` |
+| `5` | Calendar | `cz-cal` opens immediately; leaving it lands in the Calendar submenu |
 | `6` | System submenu | audio, display, timeout, hostname, calculator, IR, power |
 | `7` | CLI | tmux session `main` (`/etc/cz-tmux.conf`) |
 | `8` | Network submenu | WiFi, Eth Tool, Net Recon, SSH, DJI 4G |
@@ -67,6 +67,10 @@ As; that path is remembered in `~/.config/pocket-notes.json`. In-app keys:
 | Todo: `DEL` | Delete the selected todo (when the draft is empty) |
 
 ### `5` Calendar
+
+Pressing `5` on the main screen opens the month view straight away — no submenu
+step first. `ESC` inside `cz-cal` returns to this Calendar submenu, where the
+import/list entries live.
 
 | Key | Function |
 |-----|----------|
