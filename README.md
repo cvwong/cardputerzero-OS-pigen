@@ -19,6 +19,11 @@ to everything. Full shortcut reference: [docs/KEYMAP.md](docs/KEYMAP.md).
 | 1 | Camera (`cz-camera`) |
 | 2 | Music — our own player (`cz-music`), with cmus as the audio engine |
 | 3 | News — our own RSS/Atom reader (`cz-news`), unread state and offline cache |
+
+The USB 4G dongle is kept off the default route: a NetworkManager dispatcher
+(`/etc/NetworkManager/dispatcher.d/50-cz-usbwan-metric`) raises any USB WAN
+link's metric to 900, so WiFi (600) wins whenever it is up. `dji4g route add`
+still installs its explicit metric-50 route when 4G is wanted.
 | 4 | Notes — Pocket Notes (notes + todo, `cz-pocket`) and voice recorder (`cz-record`) |
 | 5 | Calendar — month grid with events from `~/calendar/*.ics` (`cz-cal`) |
 | 6 | System — audio, display, screen timeout, hostname, calculator, IR (`cz-ir`), power |

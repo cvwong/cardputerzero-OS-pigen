@@ -261,6 +261,11 @@ per-feed error isolation come from picofeed
 
 The subscription list is `~/.cz-news/urls`, one URL per line.
 
+Feeds are fetched **over WiFi only**: the reader binds its sockets to the WiFi
+interface's address, so a connected DJI 4G dongle never carries feed traffic
+even though it may hold a default route. A wired-only host still works — the
+binding is skipped when no WiFi interface has an address.
+
 ### `9` Files
 
 | Key | Function |

@@ -1,0 +1,50 @@
+#!/bin/bash
+# Keep the USB 4G dongle from taking over the default route.
+#
+# The dongle comes up as usb0 / enx<mac> and gets its address by DHCP. With
+# `ipv4.route-metric: -1` NetworkManager derives a metric from the link type,
+# and on this image the dongle landed at 100 while WiFi DHCP settled at 600 —
+# so every packet, including DNS, left through the 4G link. Measured consequence
+# on 2026-12-31: with the dongle up but no usable data plan, the device fell off
+# the LAN entirely after a reboot, and the file-transfer server refused to bind
+# where it should have.
+#
+# Raising the dongle's metric instead of deleting its route keeps it usable for
+# what it is meant for: `dji4g route add` can still install its own metric-50
+# default when the user asks for 4G connectivity, and everything else prefers
+# WiFi whenever WiFi is up.
+#
+# 900 is deliberately well above WiFi's 600 and above dji4g's 50, so the three
+# orders are: 4G chosen explicitly (50) > WiFi (600) > dongle as a spare (900).
+
+IFACE="$1"
+[ -n "$IFACE" ] || exit 0
+case "$IFACE" in
+    usb0|usb[0-9]*|enx*|wwan*|rmnet*) ;;
+    *) exit 0 ;;
+esac
+
+CONNMETRIC=900
+
+conn_for() {
+    nmcli -t -f GENERAL.CONNECTION device show "$IFACE" 2>/dev/null \
+        | sed -n 's/^GENERAL\.CONNECTION:\(.*\)$/\1/p' | head -1
+}
+
+set_metric() {
+    local conn
+    conn=$(conn_for)
+    # "-t" prints "--" for none, and names are user-visible: quote them.
+    [ -n "$conn" ] && [ "$conn" != "--" ] || return 0
+    [ "$(nmcli -g ipv4.route-metric connection show "$conn" 2>/dev/null)" = "$CONNMETRIC" ] \
+        && return 0
+    nmcli connection modify "$conn" ipv4.route-metric "$CONNMETRIC" >/dev/null 2>&1 || return 1
+    nmcli connection up "$conn" >/dev/null 2>&1 || true
+}
+
+case "$2" in
+    up|connected)
+        set_metric
+        ;;
+    *)  ;;
+esac

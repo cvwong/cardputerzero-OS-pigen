@@ -11,6 +11,15 @@ for addr in 107d50c000.serial 3f215040.serial 20215040.serial fe215040.serial so
 	echo 0 > "${ROOTFS_DIR}/var/lib/systemd/rfkill/platform-${addr}:bluetooth"
 done
 
+# USB 4G dongles must not outrank WiFi as the default route. NetworkManager
+# derives a metric from the link type when ipv4.route-metric is unset, and the
+# dongle landed at 100 against WiFi DHCP's 600 — so every packet, including DNS,
+# left through the 4G link, and a reboot with the dongle up but no data plan
+# dropped the device off the LAN. The dispatcher raises that metric on connect;
+# dji4g's own `route add` (metric 50) still wins when 4G is asked for explicitly.
+install -D -m 0755 files/cz-usbwan-metric \
+  "${ROOTFS_DIR}/etc/NetworkManager/dispatcher.d/50-cz-usbwan-metric"
+
 if [ -v WPA_COUNTRY ]; then
 	on_chroot <<- EOF
 		SUDO_USER="${FIRST_USER_NAME}" raspi-config nonint do_wifi_country "${WPA_COUNTRY}"

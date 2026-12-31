@@ -24,6 +24,7 @@ import curses
 import html
 import json
 import os
+import socket
 import sys
 import time
 import urllib.parse
@@ -47,8 +48,82 @@ ATOM = "{http://www.w3.org/2005/Atom}"
 
 # ------------------------------------------------------------------ fetching --
 
+WIFI_PREFIXES = ("wlan", "wlp", "wls", "wlx")
+
+
+def wifi_address():
+    """The WiFi interface's IPv4 address, or None.
+
+    Same rule as cz-files: the DJI 4G dongle comes up as usb0/enx and
+    `dji4g route add` gives it a lower-metric default route, so a reader that
+    followed the route table would pull feeds over the 4G link. Binding the
+    socket to the WiFi address pins the source instead of relying on metrics.
+    """
+    try:
+        names = os.listdir("/sys/class/net")
+    except OSError:
+        return None
+    candidates = [n for n in names if n.startswith(WIFI_PREFIXES)]
+    for name in sorted(candidates):
+        try:
+            return socket_address(name)
+        except OSError:
+            continue
+    return None
+
+
+def socket_address(iface):
+    """IPv4 address of `iface` via SIOCGIFADDR; raises OSError if it has none."""
+    import fcntl
+    import struct
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        packed = fcntl.ioctl(sock.fileno(), 0x8915,
+                             struct.pack("256s", iface.encode()[:15]))
+    finally:
+        sock.close()
+    return socket.inet_ntoa(packed[20:24])
+
+
+def opener_for(address):
+    """A urllib opener whose connections leave from `address`, or None."""
+    if not address:
+        return None
+    import http.client
+
+    class BoundHTTP(http.client.HTTPConnection):
+        def __init__(self, *args, **kwargs):
+            kwargs["source_address"] = (address, 0)
+            super().__init__(*args, **kwargs)
+
+    class BoundHTTPS(http.client.HTTPSConnection):
+        def __init__(self, *args, **kwargs):
+            kwargs["source_address"] = (address, 0)
+            super().__init__(*args, **kwargs)
+
+    class HTTPHandler(urllib.request.HTTPHandler):
+        def http_open(self, req):
+            return self.do_open(BoundHTTP, req)
+
+    class HTTPSHandler(urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            return self.do_open(BoundHTTPS, req)
+
+    return urllib.request.build_opener(HTTPHandler, HTTPSHandler)
+
+
+_OPENER = "unset"
+
+
 def fetch(url, limit=2_000_000):
+    global _OPENER
+    if _OPENER == "unset":
+        _OPENER = opener_for(wifi_address())
     req = urllib.request.Request(url, headers={"User-Agent": UA})
+    if _OPENER is not None:
+        with _OPENER.open(req, timeout=TIMEOUT) as resp:
+            return resp.read(limit)
     with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
         return resp.read(limit)
 
