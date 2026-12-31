@@ -168,6 +168,9 @@ install -D -m 0755 files/cz-eth  "${ROOTFS_DIR}/usr/local/bin/cz-eth"
 # cz-calc is pure-stdlib python3.
 install -D -m 0755 files/cz-ssh  "${ROOTFS_DIR}/usr/local/bin/cz-ssh"
 install -D -m 0755 files/cz-calc "${ROOTFS_DIR}/usr/local/bin/cz-calc"
+# Music: cz-music wraps cmus with a panel-sized config and a now-playing query.
+install -D -m 0755 files/cz-music "${ROOTFS_DIR}/usr/local/bin/cz-music"
+
 # Calendar: our own stdlib curses app (BonsaiDen/cursive_calendar_view is the
 # layout reference; that project is a Rust widget for the cursive toolkit, which
 # this image does not ship). 0755: it is the entry point, like cz-pocket.

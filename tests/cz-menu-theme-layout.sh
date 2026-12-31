@@ -142,7 +142,7 @@ echo "  rendered=[$(echo $rendered | tr -s ' ')] dispatched=[$(echo $dispatched 
 # lies about what each key does. Verified blind - reverting only key 4's action
 # after the WiFi/Recorder swap still reported LAYOUT OK. So pair each rendered
 # label with a marker that must appear in the command its key dispatches.
-declare -A EXPECT=( [Camera]=cz-camera [Music]=cmus [News]=cz-news
+declare -A EXPECT=( [Camera]=cz-camera [Music]=cz-music [News]=cz-news
                     [Notes]=m_notes [System]=m_system
                     [Calendar]=m_cal
                     [CLI]=tmux [Network]=m_network [Files]=cz-files [Logout]=do_logout )

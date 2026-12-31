@@ -1,0 +1,165 @@
+#!/bin/bash
+# cz-music — music on the panel: cmus, sized and themed for the 53x14 console.
+#
+# cmus is aarch64-native and already in the image. musikcube was considered as
+# the model instead of the engine: its Debian package is gone from trixie, and
+# its "armv8" release is actually a 32-bit armhf build (ELF 32-bit,
+# /lib/ld-linux-armhf.so.3) which this arm64 image has no runtime for. What it
+# does better that fits a small panel — a readable now-playing line and a
+# library folder to point at — is what this wrapper adds.
+#
+# The now-playing line is cmus's own `status` command fed through
+# format_print, so no second reader touches the terminal: cmus keeps the whole
+# screen, and `cz-music now` prints one line for the menu to show instead.
+# (musikcube's paned layout also assumes far more than 53 columns.)
+#
+# The config is written once, on first run, and never overwritten: a user's own
+# tweaks survive because the seeded file is only installed when absent.
+set -u
+
+LIB=${CZ_MUSIC_LIB:-$HOME/Music}
+CONF=${CZ_MUSIC_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/cmus}
+PY=${CZ_MUSIC_PYTHON:-/usr/bin/python3}
+CMUS=${CZ_MUSIC_CMUS:-cmus}
+REMOTE=${CZ_MUSIC_REMOTE:-cmus-remote}
+
+# `now` only needs the remote; requiring cmus to be launchable there would make
+# the menu's status line fail on a device where cmus is present but not on PATH.
+need_cmus() {
+    command -v "$CMUS" >/dev/null 2>&1 && return 0
+    printf 'cmus not installed.\nRun: sudo apt install cmus\npress any key'
+    read -r -n1 -s _
+    exit 1
+}
+
+# A music folder to index. Defaults to ~/Music, seeded with the folder so the
+# library view is never empty on a fresh device.
+seed_library() {
+    [ -d "$LIB" ] && return 0
+    if ! mkdir -p "$LIB" 2>/dev/null; then
+        return 1
+    fi
+    printf '%s\n' \
+        'Drop audio files here (~/Music) and listen under the Library view.' \
+        'Supported: mp3, flac, ogg/opus, wav, aac, mpc, wavpack, modplug.' \
+        > "$LIB/README.txt" 2>/dev/null || true
+}
+
+# First-run config. Values chosen for the panel, not copied blind:
+#   - alsa output (the image's asound.conf routes default to the ES8389 codec,
+#     and alsa.so is the plugin Debian's package ships first);
+#   - softvol, so volume works without a hardware mixer control;
+#   - tree_width_percent 40 rather than the default 33: at 53 columns the
+#     artist/album tree needs the room more than the track list does;
+#   - continue/repeat/shuffle off, so playback starts predictably;
+#   - the cyan theme, matching the launcher's cyan accents.
+seed_config() {
+    mkdir -p "$CONF" 2>/dev/null || return 0
+    [ -s "$CONF/rc" ] && return 0
+    cat > "$CONF/rc" <<'RC'
+# cz-music — seeded once by cz-music; edit freely, it is yours after this.
+set output_plugin=alsa
+set softvol=true
+set continue=false
+set repeat=false
+set shuffle=false
+set tree_width_percent=40
+set colorscheme=cyan
+set progress_bar=line
+# q is "quit -i" (ask before exiting) by default; leaving the panel should be
+# one key like every other cz tool.
+bind -f common q quit
+RC
+}
+
+# now — one line for whoever is showing the menu. Echoes nothing when cmus is
+# not running, so the caller can decide.
+cmd_now() {
+    command -v "$REMOTE" >/dev/null 2>&1 || return 1
+    local status
+    status=$("$REMOTE" status 2>/dev/null) || return 1
+    [ -n "$status" ] || return 1
+    # The status goes in as argv, not on stdin: stdin is where this heredoc
+    # script comes from, and a pipe into `python3 -` is discarded by the
+    # heredoc redirect.
+    "$PY" -I -c '
+import sys
+
+ARTIST = ""
+TITLE = ""
+FILE = ""
+STATE = ""
+POS = ""
+LEN = ""
+
+for line in sys.argv[1].splitlines():
+    key, _, value = line.strip().partition(" ")
+    if key == "status":
+        STATE = value
+    elif key == "artist":
+        ARTIST = value
+    elif key == "title":
+        TITLE = value
+    elif key == "file":
+        FILE = value
+    elif key == "position":
+        POS = value
+    elif key == "duration":
+        LEN = value
+
+if STATE in ("stopped", ""):
+    raise SystemExit(1)
+
+name = TITLE or (FILE.rsplit("/", 1)[-1] if FILE else "")
+if ARTIST and name:
+    name = "%s - %s" % (ARTIST, name)
+if not name:
+    name = "(unknown track)"
+
+def clock(seconds):
+    try:
+        total = int(seconds)
+    except (TypeError, ValueError):
+        return ""
+    return "%d:%02d" % (total // 60, total % 60)
+
+timing = ""
+if POS and LEN:
+    timing = " %s/%s" % (clock(POS), clock(LEN))
+
+marker = {"playing": ">", "paused": "||"}.get(STATE, "-")
+# The panel is 53 columns; the caller truncates again, this keeps it honest.
+line = "%s %s%s" % (marker, name, timing)
+print(line[:51])
+' "$status"
+}
+
+case "${1:-}" in
+  now)
+    cmd_now
+    ;;
+  play|pause|toggle) "$REMOTE" -u >/dev/null 2>&1 ;;
+  next)              "$REMOTE" -n >/dev/null 2>&1 ;;
+  prev)              "$REMOTE" -r >/dev/null 2>&1 ;;
+  stop)              "$REMOTE" -s >/dev/null 2>&1 ;;
+  library)
+    seed_library || { printf 'cannot create %s\npress any key' "$LIB"; read -r -n1 -s _; exit 1; }
+    printf 'library: %s\npress any key' "$LIB"
+    read -r -n1 -s _
+    ;;
+  '')
+    need_cmus
+    seed_config
+    seed_library || true
+    # cmus has no "open this folder on start" flag, and cmus-remote cannot be
+    # called before cmus is running, so the library is added from inside cmus:
+    # in the browser view (key 5, or view 5), select the folder and press
+    # "a" -> "add -l". cmus saves that library in its cache on quit, so it is
+    # only done once per folder. The seeded README says the same thing in place.
+    exec "$CMUS"
+    ;;
+  *)
+    echo 'usage: cz-music [now | play | next | prev | stop | library]'
+    exit 1
+    ;;
+esac

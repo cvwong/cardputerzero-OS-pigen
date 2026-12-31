@@ -99,7 +99,7 @@ m.iface_addrs = lambda: [(n, a) for n, a in real() if not n.startswith(m.WIFI_PR
 sys.argv = ["cz-files-web", "--root", os.environ["CZ_FILES_ROOT"], "--port", "0"]
 raise SystemExit(m.main(sys.argv))
 PY
-CZ_WEB_APP="$CZ_FILES_WEB" python3 "$WORK/no-wifi.py" > "$WORK/nw.out" 2> "$WORK/nw.err"
+CZ_WEB_APP="$CZ_FILES_WEB" PYTHONDONTWRITEBYTECODE=1 python3 "$WORK/no-wifi.py" > "$WORK/nw.out" 2> "$WORK/nw.err"
 nwrc=$?
 [ "$nwrc" = 2 ] && ok "exits 2 when no WiFi is present" || bad "no-WiFi exit was $nwrc"
 grep -q "no WiFi interface is connected" "$WORK/nw.err" \

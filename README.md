@@ -17,7 +17,7 @@ to everything. Full shortcut reference: [docs/KEYMAP.md](docs/KEYMAP.md).
 | Key | Function |
 |-----|----------|
 | 1 | Camera (`cz-camera`) |
-| 2 | Music (cmus) |
+| 2 | Music — cmus via `cz-music`, panel-sized config and a now-playing line |
 | 3 | News (newsboat via `cz-news`) |
 | 4 | Notes — Pocket Notes (notes + todo, `cz-pocket`) and voice recorder (`cz-record`) |
 | 5 | Calendar — month grid with events from `~/calendar/*.ics` (`cz-cal`) |

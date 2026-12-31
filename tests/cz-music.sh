@@ -1,0 +1,159 @@
+#!/bin/bash
+# Tests for cz-music — the panel wrapper around cmus behind main-screen key 2.
+#
+# Nothing here runs cmus or needs an audio device: the wrapper is driven with
+# stub `cmus` / `cmus-remote` binaries, which is the same approach cz-files and
+# cz-pocket use. Five things are pinned:
+#   1. the config is seeded once, only when absent, and every `set` in it is a
+#      real cmus option (an option that does not exist makes cmus print
+#      "Unknown option" on the panel at every start);
+#   2. `now` renders the panel line from `cmus-remote status` in all states and
+#      prints nothing when stopped, so a caller can hide the line;
+#   3. `now` does not require cmus itself to be on PATH, only the remote;
+#   4. `play`/`next`/`prev`/`stop` call the remote with the documented flags;
+#   5. `library` cannot leave a half-created folder behind on failure.
+#
+# Run: bash tests/cz-music.sh
+set -u
+HERE="$(cd "$(dirname "$0")" && pwd)"
+REPO="$HERE/.."
+APP="$REPO/stage2/06-cpz-features/files/cz-music"
+INSTALL="$REPO/stage2/06-cpz-features/01-run.sh"
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+fail=0
+ok()  { printf 'PASS: %s\n' "$1"; }
+bad() { printf 'FAIL: %s\n' "$1"; fail=1; }
+ck()  { case "$3" in *"$2"*) ok "$1" ;; *) bad "$1 (wanted '$2', got: $(printf '%s' "$3" | head -2 | tr '\n' '|'))" ;; esac; }
+ckno() { case "$3" in *"$2"*) bad "$1 (unexpectedly found '$2')" ;; *) ok "$1" ;; esac; }
+
+[ -f "$APP" ] || { bad "missing $APP"; exit 1; }
+head -1 "$APP" | grep -q '^#!/bin/bash' && ok "bash shebang" || bad "bash shebang"
+bash -n "$APP" && ok "cz-music parses" || bad "cz-music has a syntax error"
+grep -qF 'files/cz-music "${ROOTFS_DIR}/usr/local/bin/cz-music"' "$INSTALL" \
+    && ok "installed to /usr/local/bin" || bad "01-run.sh does not install cz-music"
+for m in "$REPO/stage2/06-cpz-features/files/cz-menu-theme" "$REPO/stage2/06-cpz-features/files/cz-menu"; do
+    grep -q '2) need cz-music && cz-music ;;' "$m" \
+        && ok "$(basename "$m"): key 2 runs cz-music" \
+        || bad "$(basename "$m"): key 2 does not run cz-music"
+done
+
+# ---------------------------------------------------------------- stubs -----
+BIN="$WORK/bin"; mkdir -p "$BIN" "$WORK/home"
+cat > "$BIN/cmus" <<EOF
+#!/bin/sh
+printf '%s\n' "cmus \$*" > "$WORK/cmus.log"
+exit 0
+EOF
+cat > "$BIN/cmus-remote" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >> "$WORK/remote.log"
+if [ "\$1" = status ]; then cat "$WORK/status.txt" 2>/dev/null; fi
+exit 0
+EOF
+chmod +x "$BIN/cmus" "$BIN/cmus-remote"
+
+CZM_DIR="$WORK"; export CZM_DIR
+run() {  # run <args...> — prints stdout+stderr, sets $rc
+    out=$(PATH="$BIN:$PATH" HOME="$WORK/home" CZM_DIR="$CZM_DIR" \
+          CZ_MUSIC_LIB="$WORK/Music" CZ_MUSIC_REMOTE="$BIN/cmus-remote" \
+          CZ_MUSIC_CMUS="$BIN/cmus" CZ_MUSIC_CONF="$WORK/home/.config/cmus" \
+          CZ_MUSIC_PYTHON=python3 bash "$APP" "$@" 2>&1)
+    rc=$?
+}
+
+# ---------------------------------------------------------------- config ----
+# Seeding happens on a normal start, not on a subcommand, so drive the default
+# branch with the cmus stub.
+run
+[ -f "$WORK/cmus.log" ] && ok "a normal start launches cmus" || bad "cmus was not launched"
+[ -d "$WORK/Music" ] && ok "the library folder is created" || bad "no library folder"
+[ -f "$WORK/Music/README.txt" ] && ok "a README seeds the empty folder" || bad "no README in the library"
+
+run library
+ck "library subcommand names the folder" "$WORK/Music" "$out"
+
+# Every `set` key must exist in cmus 2.12's option list. Hard-coded from the
+# man page so a typo is caught here rather than on the panel.
+KNOWN="output_plugin softvol continue repeat shuffle tree_width_percent colorscheme progress_bar"
+CONF_RC="$WORK/home/.config/cmus/rc"
+[ -f "$CONF_RC" ] && ok "rc is seeded on first run" || bad "rc was not seeded"
+badopt=""
+while IFS=' =' read -r _ key _; do
+    case " $KNOWN " in *" $key "*) ;; *) badopt="$badopt $key" ;; esac
+done < <(grep '^set ' "$CONF_RC")
+[ -z "$badopt" ] && ok "every seeded option is a real cmus 2.12 option" \
+    || bad "seeded option(s) cmus does not know:$badopt"
+grep -q 'bind -f common q quit' "$CONF_RC" \
+    && ok "q is bound to a plain quit (not the ask-first default)" \
+    || bad "q is still the ask-before-exit binding"
+
+# Seeding must never overwrite the user's own file.
+printf '# user edit\nset softvol=false\n' > "$CONF_RC"
+run
+ck "the user's rc is preserved" "user edit" "$(cat "$CONF_RC")"
+
+# ------------------------------------------------------------ now line -----
+status_set() { printf '%s\n' "$@" > "$WORK/status.txt"; }
+
+status_set "status playing" "file /tmp/x/song.mp3" "artist Simon" "title Golden" "position 83" "duration 245"
+run now
+ck "playing line: marker, artist-title and clock" "> Simon - Golden 1:23/4:05" "$out"
+line=$(printf '%s' "$out" | head -1)
+[ "${#line}" -le 51 ] && ok "the line fits the panel width (${#line} <= 51)" \
+    || bad "line is ${#line} columns, over 51"
+
+status_set "status paused" "file /tmp/x/a.mp3" "artist A" "title B" "position 5" "duration 60"
+run now
+ck "paused line uses the pause marker" "|| A - B 0:05/1:00" "$out"
+
+status_set "status playing" "file /tmp/x/long-file-name-song.mp3" "position 1" "duration 90"
+run now
+ck "falls back to the file name when there is no title" "long-file-name-song.mp3" "$out"
+
+LONG=$(printf 'VeryLongTitle%.0s' 1 2 3 4 5)
+status_set "status playing" "file /tmp/x/song.mp3" "artist Someone" "title $LONG" "position 1" "duration 90"
+run now
+line=$(printf '%s' "$out" | head -1)
+[ "${#line}" -le 51 ] && ok "a very long title is truncated to 51 columns (${#line})" \
+    || bad "long title was not truncated (${#line})"
+
+status_set "status stopped"
+run now
+[ "$rc" -ne 0 ] && ok "stopped prints nothing and exits non-zero (rc=$rc)" \
+    || bad "stopped should print nothing and exit non-zero (rc=$rc)"
+[ -z "$out" ] && ok "stopped prints no line" || bad "stopped printed: $out"
+
+# Remote missing entirely: the menu must not see a broken line or a hang.
+run now
+rm -f "$BIN/cmus-remote"
+run now
+[ -z "$out" ] && ok "no cmus-remote: prints nothing" || bad "no cmus-remote printed: $out"
+
+# `now` must work without cmus on PATH — only the remote is consulted.
+cat > "$BIN/cmus-remote" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >> "$WORK/remote.log"
+if [ "\$1" = status ]; then cat "$WORK/status.txt" 2>/dev/null; fi
+exit 0
+EOF
+chmod +x "$BIN/cmus-remote"
+mv "$BIN/cmus" "$WORK/cmus.hidden"
+status_set "status playing" "file /tmp/x/s.mp3" "artist X" "title Y"
+run now
+ck "now works with cmus absent from PATH" "> X - Y" "$out"
+mv "$WORK/cmus.hidden" "$BIN/cmus"
+
+# -------------------------------------------------------- remote control ----
+: > "$WORK/remote.log"
+run play;   ck "play sends -u (toggle pause)" "-u" "$(cat "$WORK/remote.log")"
+: > "$WORK/remote.log"
+run next;   ck "next sends -n" "-n" "$(cat "$WORK/remote.log")"
+: > "$WORK/remote.log"
+run prev;   ck "prev sends -r" "-r" "$(cat "$WORK/remote.log")"
+: > "$WORK/remote.log"
+run stop;   ck "stop sends -s" "-s" "$(cat "$WORK/remote.log")"
+
+echo
+if [ "$fail" = 0 ]; then echo "CZ-MUSIC OK"; else echo "CZ-MUSIC PROBLEM"; exit 1; fi

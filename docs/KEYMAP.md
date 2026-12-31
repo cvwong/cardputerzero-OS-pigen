@@ -10,7 +10,7 @@ names). The plain fallback `cz-menu` is documented at the bottom.
 | Key | Function | What runs |
 |-----|----------|-----------|
 | `1` | Camera | `cz-camera` (only when a camera is detected) |
-| `2` | Music | `cmus` |
+| `2` | Music | `cz-music` — cmus seeded for the panel, plus a now-playing line |
 | `3` | News | `cz-news` (newsboat) |
 | `4` | Notes submenu | Pocket Notes (notes + todo), voice recorder |
 | `5` | Calendar | `cz-cal` — month grid, events from `~/calendar/*.ics` |
@@ -194,6 +194,29 @@ The current setting is marked `(current)` and moves immediately on selection.
 | `6` | ARP sweep |
 | `7` | TCP ports |
 | `0` | Back |
+
+### `2` Music
+
+`cz-music` runs cmus, sized for the 53-column panel rather than cmus's
+defaults. It seeds `~/.config/cmus/rc` once — ALSA output, software volume,
+`tree_width_percent 40`, the cyan theme and a progress bar — and never
+overwrites a config you have edited. `~/Music` is created with a short README on
+first run; add it to the library from cmus's browser view (`5`, then `a` →
+`add -l`), which cmus remembers in its cache.
+
+The CLI surface exists for the launcher and scripts:
+
+| Subcommand | Action |
+|------------|--------|
+| `cz-music` | Start cmus |
+| `cz-music now` | One line for a panel status view: `> Artist - Title 1:23/4:05`; prints nothing and exits non-zero when stopped |
+| `cz-music play` / `next` / `prev` / `stop` | Same as `cmus-remote -u / -n / -r / -s` |
+| `cz-music library` | Show and create the music folder |
+
+`q` is rebound to a plain quit, so leaving takes one key like every other
+`cz-*` tool. musikcube was evaluated as the model for this and rejected as the
+engine: Debian dropped its package after bullseye, and its "armv8" release is
+actually a 32-bit armhf build this arm64 image has no runtime for.
 
 ### `9` Files
 
