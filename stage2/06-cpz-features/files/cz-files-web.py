@@ -820,21 +820,72 @@ class Config:
         self.host_label = "%s:%d" % (host if host not in ("0.0.0.0", "") else "lan", port)
 
 
-def lan_ip():
-    """Best-effort LAN address for display. Never raises."""
-    s = None
+# The DJI 4G dongle comes up as usb0 or enx<mac> and "dji4g route add" installs a
+# default route with metric 50, lower than WiFi's DHCP metric, so any
+# connect-the-4G-first lookup handed back the dongle's address: the URL pointed
+# at a network the phone was not on, and the transfer could not be reached even
+# after WiFi was connected later. The server therefore binds to the WiFi
+# interface by name and refuses to start without one, rather than following the
+# route table to whatever link happens to be up.
+WIFI_PREFIXES = ("wlan", "wlp", "wls", "wlx")
+USB_WAN_PREFIXES = ("usb0", "usb", "enx", "wwan", "rmnet", "ppp")
+
+
+class NoWifiError(Exception):
+    """No WiFi interface is up with an IPv4 address."""
+
+
+def iface_addrs():
+    """[(name, ipv4)] for every interface with an IPv4 address, via /sys.
+
+    /sys needs no privileges and no external command; the address is rebuilt
+    from the packed decimal bytes the kernel writes in /proc/net/fib_trie.
+    """
+    import fcntl
+    import struct
+
+    SIOCGIFADDR = 0x8915
+    found = []
     try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        return s.getsockname()[0]
+        names = os.listdir("/sys/class/net")
     except OSError:
+        return found
+    for name in names:
+        if name == "lo":
+            continue
         try:
-            return socket.gethostbyname(socket.gethostname())
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            req = struct.pack("256s", name.encode()[:15])
+            packed = fcntl.ioctl(sock.fileno(), SIOCGIFADDR, req)
+            sock.close()
         except OSError:
-            return "127.0.0.1"
-    finally:
-        if s is not None:
-            s.close()
+            continue
+        found.append((name, socket.inet_ntoa(packed[20:24])))
+    return found
+
+
+def wifi_ip():
+    """The WiFi interface's IPv4 address, or raise NoWifiError.
+
+    A single up, addressed WiFi interface is the only thing this will use. Two
+    WiFi interfaces cannot be disambiguated from here, so rather than guess the
+    server refuses and names both, which is a clearer failure than a URL on the
+    wrong network.
+    """
+    matches = [(n, a) for n, a in iface_addrs() if n.startswith(WIFI_PREFIXES)]
+    if not matches:
+        raise NoWifiError(
+            "no WiFi interface is connected - connect to WiFi before using Files")
+    if len(matches) > 1:
+        raise NoWifiError(
+            "more than one WiFi interface: %s - disconnect all but one"
+            % ", ".join("%s=%s" % m for m in matches))
+    return matches[0][1]
+
+
+def usb_wan_ips():
+    """Addresses of the phone-style USB WAN links, for the warning line."""
+    return [(n, a) for n, a in iface_addrs() if n.startswith(USB_WAN_PREFIXES)]
 
 
 def main(argv):
@@ -855,11 +906,27 @@ def main(argv):
     class Bound(Handler):
         cfg, store, sessions, throttle = bound
 
-    httpd = ThreadingHTTPServer((cfg.host, cfg.port), Bound)
+    # Resolve the WiFi address before binding so a missing link fails cleanly
+    # with one line rather than a server nobody can reach.
+    try:
+        wifi_addr = wifi_ip()
+    except NoWifiError as exc:
+        sys.stderr.write("cz-files-web: error: %s\n" % exc)
+        sys.stderr.flush()
+        return 2
+    # Bind the WiFi address itself, not 0.0.0.0: a server meant for the WiFi
+    # LAN should not also be reachable over the 4G link's carriers, whose
+    # addressing is not the user's to expose.
+    httpd = ThreadingHTTPServer((wifi_addr, cfg.port), Bound)
     httpd.daemon_threads = True
     real_port = httpd.server_address[1]
+    wan = usb_wan_ips()
+    if wan:
+        sys.stderr.write(
+            "cz-files-web: note: WiFi only; ignoring %s for the URL\n"
+            % ", ".join("%s=%s" % m for m in wan))
     sys.stderr.write("cz-files-web: root=%s url=http://%s:%d/ user=%s\n"
-                     % (store.root, lan_ip(), real_port, RUN_USER))
+                     % (store.root, wifi_addr, real_port, RUN_USER))
     sys.stderr.flush()
     try:
         httpd.serve_forever(poll_interval=0.2)

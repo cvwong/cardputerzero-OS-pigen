@@ -24,7 +24,7 @@ to everything. Full shortcut reference: [docs/KEYMAP.md](docs/KEYMAP.md).
 | 6 | System — audio, display, screen timeout, hostname, calculator, IR (`cz-ir`), power |
 | 7 | CLI — tmux session; `Alt+B` returns to the launcher |
 | 8 | Network — WiFi, wired Ethernet tool, Net Recon, SSH client, DJI 4G dongle |
-| 9 | Files — web-based file transfer (`cz-files`) |
+| 9 | Files — web-based file transfer over WiFi only (`cz-files`) |
 | 0 | Logout |
 
 Global keys: `Alt+P` / `Alt+M` switch between panel and monitor at the kernel

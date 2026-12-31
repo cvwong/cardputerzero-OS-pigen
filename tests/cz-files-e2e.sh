@@ -77,8 +77,36 @@ c=$(CURL -o "$WORK/idx" -w '%{http_code}' "$URL")
 [ "$c" = 200 ] && ok "the printed URL serves the sign-in page (200)" || bad "URL gave HTTP $c"
 has "$(cat "$WORK/idx")" 'type="password"' "an anonymous visitor gets a sign-in form"
 hasnt "$(cat "$WORK/idx")" "hello.txt" "an anonymous visitor cannot see any filename"
-c=$(CURL -o /dev/null -w '%{http_code}' "http://127.0.0.1:$P/download?path=hello.txt")
+c=$(CURL -o /dev/null -w '%{http_code}' "$URL/download?path=hello.txt")
 [ "$c" = 403 ] && ok "download without a session is refused" || bad "anonymous download gave $c"
+# The server binds the WiFi address, not 0.0.0.0: it must NOT also answer on
+# loopback. This is the guarantee that the DJI 4G link (or anything else on
+# another interface) is never used for the transfer URL.
+ca=$(CURL -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$P/")
+[ "$ca" = 000 ] && ok "the server is not reachable on loopback (WiFi-bound only)" \
+    || bad "loopback answered $ca: the server is not pinned to the WiFi interface"
+
+echo "=== no WiFi: refuses to start, names the reason ==="
+# A stand-in for the server on a board with no wireless interface: hide every
+# WiFi name from the interface list and run the real main().
+cat > "$WORK/no-wifi.py" <<'PY'
+import os, sys, importlib.util
+APP = os.environ["CZ_WEB_APP"]
+spec = importlib.util.spec_from_file_location("w", APP)
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+real = m.iface_addrs
+m.iface_addrs = lambda: [(n, a) for n, a in real() if not n.startswith(m.WIFI_PREFIXES)]
+sys.argv = ["cz-files-web", "--root", os.environ["CZ_FILES_ROOT"], "--port", "0"]
+raise SystemExit(m.main(sys.argv))
+PY
+CZ_WEB_APP="$CZ_FILES_WEB" python3 "$WORK/no-wifi.py" > "$WORK/nw.out" 2> "$WORK/nw.err"
+nwrc=$?
+[ "$nwrc" = 2 ] && ok "exits 2 when no WiFi is present" || bad "no-WiFi exit was $nwrc"
+grep -q "no WiFi interface is connected" "$WORK/nw.err" \
+    && ok "the error names the cause (no WiFi interface)" \
+    || bad "no-WiFi error message missing: $(head -2 "$WORK/nw.err")"
+[ -s "$WORK/nw.out" ] && bad "no-WiFi run printed a URL: $(head -1 "$WORK/nw.out")" \
+    || ok "no-WiFi run prints no URL"
 
 echo "=== the server must die with cz-files ==="
 PYPID=$(pgrep -P "$SPID" 2>/dev/null | head -1)

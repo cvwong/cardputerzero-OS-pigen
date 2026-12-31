@@ -37,6 +37,14 @@ stop_server() {
 # Always take the server down with us: leaving it listening after the menu closes
 # would defeat the point of starting it on demand.
 cleanup() { stop_server; rm -f "$LOG"; }
+
+# no_wifi_reason — the "no WiFi" explanation from the server log, if that is
+# what stopped it. The server binds to the WiFi interface only (see
+# cz-files-web.py), so this replaces the generic "failed to start" screen with
+# the reason the user can act on. Empty when the failure was something else.
+no_wifi_reason() {
+    sed -n 's/^cz-files-web: error: *//p' "$LOG" 2>/dev/null | head -1
+}
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
@@ -159,7 +167,12 @@ do_menu() {
         fail_screen "python3 missing" "the web UI needs python3"
         return 1
     fi
-    ensure_server
+    if ! ensure_server; then
+        local why; why=$(no_wifi_reason)
+        if [ -n "$why" ]; then fail_screen "No WiFi" "$why"
+        else fail_screen "Server failed to start" "$(head -1 "$LOG" 2>/dev/null)"; fi
+        return 1
+    fi
     while :; do
         hdr "FILES" main
         if server_up; then
@@ -181,7 +194,11 @@ do_menu() {
         bbot
         read -r -n1 -s k || return
         case "$k" in
-          1) ensure_server || fail_screen "Server failed to start" "$(head -1 "$LOG" 2>/dev/null)" ;;
+          1) if ! ensure_server; then
+                 local why; why=$(no_wifi_reason)
+                 if [ -n "$why" ]; then fail_screen "No WiFi" "$why"
+                 else fail_screen "Server failed to start" "$(head -1 "$LOG" 2>/dev/null)"; fi
+             fi ;;
           2) if prompt_path; then ensure_server; fi ;;
           3) do_browse ;;
           0) return ;;
@@ -193,8 +210,13 @@ do_menu() {
 # which is what makes it usable from a test or a shell; there is no separate
 # stop/url because the EXIT trap takes the server down whenever this script ends.
 case "${1:-}" in
-  start)   ensure_server || { echo "cz-files: server failed to start" >&2
-                               head -3 "$LOG" >&2 2>/dev/null; exit 1; }
+  start)   if ! ensure_server; then
+             why=$(no_wifi_reason)
+             if [ -n "$why" ]; then echo "cz-files: no WiFi: $why" >&2
+             else echo "cz-files: server failed to start" >&2; fi
+             head -3 "$LOG" >&2 2>/dev/null
+             exit 1
+           fi
            echo "$URL"
            wait "$SRV_PID" 2>/dev/null ;;
   user)    echo "$USER_NAME" ;;

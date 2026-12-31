@@ -51,7 +51,10 @@ import socket
 s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()
 PY
 )
-BASE="http://127.0.0.1:$PORT"
+# The server binds the WiFi interface, never 0.0.0.0 or loopback, so the base
+# URL is the one it prints rather than 127.0.0.1. A host with no WiFi is a
+# legitimate skip: cz-files-e2e covers the refusal in that case.
+BASE=""
 
 fail=0
 ok()  { printf 'PASS: %s\n' "$1"; }
@@ -79,12 +82,19 @@ ln -s "$WORK/outside.txt" "$ROOT/sub/up-link" 2>/dev/null || true
 python3 "$WEB" --root "$ROOT" --port "$PORT" > "$WORK/srv.log" 2>&1 &
 SRVPID=$!
 for _ in $(seq 1 60); do
-    CURL -o /dev/null "$BASE/" 2>/dev/null && break
+    BASE=$(grep -o 'url=http[^ ]*' "$WORK/srv.log" 2>/dev/null | tail -1 | cut -d= -f2)
+    [ -n "$BASE" ] && break
     sleep 0.15
 done
 if ! kill -0 "$SRVPID" 2>/dev/null; then
+    if grep -q "no WiFi interface is connected" "$WORK/srv.log"; then
+        echo "SKIP: this host has no WiFi; cz-files-e2e covers the refusal"
+        exit 0
+    fi
     echo "server failed to start:"; cat "$WORK/srv.log"; exit 1
 fi
+if [ -z "$BASE" ]; then echo "server started but printed no URL:"; cat "$WORK/srv.log"; exit 1; fi
+echo "  base=$BASE"
 
 echo "=== unauthenticated access is refused ==="
 c=$(rcode "$BASE/")

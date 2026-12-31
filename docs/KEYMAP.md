@@ -17,7 +17,7 @@ names). The plain fallback `cz-menu` is documented at the bottom.
 | `6` | System submenu | audio, display, timeout, hostname, calculator, IR, power |
 | `7` | CLI | tmux session `main` (`/etc/cz-tmux.conf`) |
 | `8` | Network submenu | WiFi, Eth Tool, Net Recon, SSH, DJI 4G |
-| `9` | Files | `cz-files` (web transfer, gated by login session) |
+| `9` | Files | `cz-files` (web transfer over WiFi only, gated by login session) |
 | `0` | Logout | confirm `y/N`, then ends the session (bottom right of the main screen) |
 
 ## Global keys (work anywhere)
@@ -194,6 +194,22 @@ The current setting is marked `(current)` and moves immediately on selection.
 | `6` | ARP sweep |
 | `7` | TCP ports |
 | `0` | Back |
+
+### `9` Files
+
+| Key | Function |
+|-----|----------|
+| `1` | Start the web server (prints the URL to open on your phone/PC) |
+| `2` | Change the shared folder |
+| `3` | Browse files |
+| `0` | Back — stops the server |
+
+The web UI listens on the **WiFi** interface's address only. It does not follow
+the route table, so a connected DJI 4G dongle is never used for the URL even
+though `dji4g route add` gives it a lower-metric default route; and it does not
+listen on other interfaces or on loopback. With no WiFi interface up the server
+refuses to start and the panel shows **No WiFi** with the reason, rather than
+handing out a URL nothing can reach.
 
 ### `7` CLI (tmux)
 
