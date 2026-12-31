@@ -165,5 +165,59 @@ ck "a bound-opener fetch still returns items" "BOUND_FETCH_ITEMS: 1" "$out"
 ck "an unbound fetch still returns items" "UNBOUND_FETCH_ITEMS: 1" "$out"
 ck "the reader reports the WiFi address it found" "WIFI:" "$out"
 
+# Two adapters is this board's normal state (wlan0 and wlan1), so the choice
+# between them must follow the route, not the alphabet. wlan0 sorting first
+# would otherwise win even when it is the disconnected one.
+out=$(python3 - "$READER" <<'PY' 2>&1
+import sys, os
+reader = sys.argv[1]
+ns = {"__name__": "r"}
+exec(compile(open(reader).read(), reader, "exec"), ns)
+
+def select(wifi, routed, addrs, up):
+    real_open = open
+    class Fake:
+        def __init__(self, text): self.text = text
+        def read(self): return self.text
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    def fake_open(path, *a, **k):
+        if path.startswith("/sys/class/net/") and path.endswith("/operstate"):
+            name = path.split("/")[4]
+            return Fake("up" if name in up else "down")
+        return real_open(path, *a, **k)
+    ns["open"] = fake_open
+    ns["os"].listdir = lambda p: wifi + ["lo", "usb0"] if p == "/sys/class/net" else []
+    ns["default_route_device"] = lambda: routed
+    def addr(n):
+        if n in addrs: return addrs[n]
+        raise OSError()
+    ns["socket_address"] = addr
+    return ns["wifi_address"]()
+
+print("ROUTED_WLAN1", select(["wlan0", "wlan1"], "wlan1",
+      {"wlan0": "10.0.0.5", "wlan1": "192.168.52.249"}, {"wlan1"}))
+print("ROUTED_WLAN0", select(["wlan0", "wlan1"], "wlan0",
+      {"wlan0": "192.168.52.50", "wlan1": "192.168.52.249"}, {"wlan0", "wlan1"}))
+print("NO_ROUTE_UP_WLAN0", select(["wlan0", "wlan1"], "usb0",
+      {"wlan0": "172.16.0.9"}, {"wlan0"}))
+print("NONE", select([], "eth0", {}, set()))
+PY
+)
+ck "when wlan1 carries the route, wlan1 is chosen (not wlan0 by alphabet)" \
+   "ROUTED_WLAN1 ('wlan1', '192.168.52.249')" "$out"
+ck "when wlan0 carries the route, wlan0 is chosen" \
+   "ROUTED_WLAN0 ('wlan0', '192.168.52.50')" "$out"
+ck "with no default route, an up adapter with an address is chosen" \
+   "NO_ROUTE_UP_WLAN0 ('wlan0', '172.16.0.9')" "$out"
+ck "no WiFi at all yields None (binding is skipped, fetch still works)" \
+   "NONE None" "$out"
+
+# cz-files must accept the same two-adapter board instead of refusing.
+FILES_WEB="$REPO/stage2/06-cpz-features/files/cz-files-web.py"
+grep -q 'def default_route_device' "$FILES_WEB" \
+    && ok "cz-files-web resolves the routed interface too" \
+    || bad "cz-files-web still refuses when two WiFi adapters exist"
+
 echo
 if [ "$fail" = 0 ]; then echo "USBWAN-METRIC OK"; else echo "USBWAN-METRIC PROBLEM"; exit 1; fi

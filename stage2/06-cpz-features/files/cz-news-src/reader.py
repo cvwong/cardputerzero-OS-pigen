@@ -51,24 +51,78 @@ ATOM = "{http://www.w3.org/2005/Atom}"
 WIFI_PREFIXES = ("wlan", "wlp", "wls", "wlx")
 
 
-def wifi_address():
-    """The WiFi interface's IPv4 address, or None.
+def default_route_device():
+    """Interface of the lowest-metric default route, or None.
 
-    Same rule as cz-files: the DJI 4G dongle comes up as usb0/enx and
-    `dji4g route add` gives it a lower-metric default route, so a reader that
-    followed the route table would pull feeds over the 4G link. Binding the
-    socket to the WiFi address pins the source instead of relying on metrics.
+    /proc/net/route is readable without privileges. Entries are hex; destination
+    00000000 is the default route, and metric is the last field.
     """
+    best, best_metric = None, None
     try:
-        names = os.listdir("/sys/class/net")
+        with open("/proc/net/route") as handle:
+            next(handle, None)
+            for line in handle:
+                fields = line.split()
+                if len(fields) < 8 or fields[1] != "00000000":
+                    continue
+                try:
+                    metric = int(fields[7])
+                except ValueError:
+                    continue
+                if best_metric is None or metric < best_metric:
+                    best, best_metric = fields[0], metric
     except OSError:
         return None
-    candidates = [n for n in names if n.startswith(WIFI_PREFIXES)]
-    for name in sorted(candidates):
+    return best
+
+
+def wifi_address():
+    """The IPv4 address of the WiFi interface to bind to, or None.
+
+    The DJI 4G dongle comes up as usb0/enx and can hold a default route, so the
+    source address is pinned rather than left to the route table (same rule as
+    cz-files). Which WiFi interface matters on this board: it carries two
+    (wlan0 and wlan1), and only one is normally associated.
+
+    Order of preference, so a disconnected adapter is never chosen just because
+    its name sorts first:
+      1. the WiFi interface holding the default route — the one traffic uses;
+      2. otherwise any WiFi interface with an address that is up;
+      3. otherwise any WiFi interface with an address.
+    Returns (name, address) or None; the name is used in the log line.
+    """
+    try:
+        names = sorted(os.listdir("/sys/class/net"))
+    except OSError:
+        return None
+    wifi = [n for n in names if n.startswith(WIFI_PREFIXES)]
+
+    def address_of(name):
         try:
             return socket_address(name)
         except OSError:
-            continue
+            return None
+
+    def is_up(name):
+        try:
+            with open("/sys/class/net/%s/operstate" % name) as handle:
+                return handle.read().strip() == "up"
+        except OSError:
+            return False
+
+    routed = default_route_device()
+    if routed in wifi:
+        addr = address_of(routed)
+        if addr:
+            return routed, addr
+    for name in wifi:
+        addr = address_of(name)
+        if addr and is_up(name):
+            return name, addr
+    for name in wifi:
+        addr = address_of(name)
+        if addr:
+            return name, addr
     return None
 
 
@@ -114,12 +168,18 @@ def opener_for(address):
 
 
 _OPENER = "unset"
+_WIFI_NAME = None
 
 
 def fetch(url, limit=2_000_000):
-    global _OPENER
+    global _OPENER, _WIFI_NAME
     if _OPENER == "unset":
-        _OPENER = opener_for(wifi_address())
+        found = wifi_address()
+        if found:
+            _WIFI_NAME, address = found
+            _OPENER = opener_for(address)
+        else:
+            _OPENER = None
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     if _OPENER is not None:
         with _OPENER.open(req, timeout=TIMEOUT) as resp:

@@ -263,8 +263,13 @@ The subscription list is `~/.cz-news/urls`, one URL per line.
 
 Feeds are fetched **over WiFi only**: the reader binds its sockets to the WiFi
 interface's address, so a connected DJI 4G dongle never carries feed traffic
-even though it may hold a default route. A wired-only host still works — the
-binding is skipped when no WiFi interface has an address.
+even though it may hold a default route. On a board with two adapters (`wlan0`
+and `wlan1`, which this device has) the one carrying the default route is used,
+then any that is up, so a disconnected adapter is never picked by name order.
+A wired-only host still works — binding is skipped when no WiFi interface has
+an address.
+
+The Files web server uses the same rule.
 
 ### `9` Files
 

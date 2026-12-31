@@ -864,22 +864,57 @@ def iface_addrs():
     return found
 
 
-def wifi_ip():
-    """The WiFi interface's IPv4 address, or raise NoWifiError.
+def default_route_device():
+    """Interface of the lowest-metric default route, or None (/proc/net/route)."""
+    best, best_metric = None, None
+    try:
+        with open("/proc/net/route") as handle:
+            next(handle, None)
+            for line in handle:
+                fields = line.split()
+                if len(fields) < 8 or fields[1] != "00000000":
+                    continue
+                try:
+                    metric = int(fields[7])
+                except ValueError:
+                    continue
+                if best_metric is None or metric < best_metric:
+                    best, best_metric = fields[0], metric
+    except OSError:
+        return None
+    return best
 
-    A single up, addressed WiFi interface is the only thing this will use. Two
-    WiFi interfaces cannot be disambiguated from here, so rather than guess the
-    server refuses and names both, which is a clearer failure than a URL on the
-    wrong network.
+
+def wifi_ip():
+    """The IPv4 address of the WiFi interface to serve on, or raise NoWifiError.
+
+    This board carries two WiFi interfaces (wlan0 and wlan1) and normally only
+    one is associated, so "more than one adapter" is not an error to refuse on.
+    The interface carrying the default route wins, because that is the network
+    the visitor's phone is on; failing that, any WiFi interface that is up and
+    addressed, then any addressed one.
     """
+    import socket as _socket
+
+    def up(name):
+        try:
+            with open("/sys/class/net/%s/operstate" % name) as handle:
+                return handle.read().strip() == "up"
+        except OSError:
+            return False
+
     matches = [(n, a) for n, a in iface_addrs() if n.startswith(WIFI_PREFIXES)]
     if not matches:
         raise NoWifiError(
             "no WiFi interface is connected - connect to WiFi before using Files")
-    if len(matches) > 1:
-        raise NoWifiError(
-            "more than one WiFi interface: %s - disconnect all but one"
-            % ", ".join("%s=%s" % m for m in matches))
+
+    routed = default_route_device()
+    for name, address in matches:
+        if name == routed:
+            return address
+    for name, address in matches:
+        if up(name):
+            return address
     return matches[0][1]
 
 
