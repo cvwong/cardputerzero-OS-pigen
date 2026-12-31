@@ -165,6 +165,23 @@ hasnt "$s" "http://" "does NOT start the server on entry (no URL shown)"
 if port_open "$P"; then bad "ENTRY LEAK: the server listens as soon as Files opens"; else ok "no server listens on entry"; fi
 if port_open "$P"; then bad "LEAK: leaving the menu left the server listening"; else ok "leaving the menu stopped the server"; fi
 
+echo "=== panel browser walks folders ==="
+# Build a small tree under the shared root, then drive Browse files:
+# '1' opens alpha/, '1' opens nested/, then '0','0' climb back to the root.
+mkdir -p "$ROOT/alpha/nested" "$ROOT/beta"
+echo inner > "$ROOT/alpha/inner.txt"
+echo deep > "$ROOT/alpha/nested/deep.txt"
+out=$(printf '111000' | bash "$CZ" browse 2>&1)
+s=$(strip "$out")
+has "$s" "alpha/" "the root lists a folder with a trailing slash"
+has "$s" "/alpha" "opening alpha/ shows it in the breadcrumb"
+has "$s" "nested/" "alpha/'s contents are listed"
+has "$s" "/alpha/nested" "and nested/ can be opened too"
+has "$s" "deep.txt" "the deepest level lists its file"
+has "$s" "ENTER/number opens a folder" "the footer explains the keys"
+# 0 at the shared root must leave rather than walk above it.
+hasnt "$s" "/home" "the browser never climbs above the shared root"
+
 echo "=== row 1 toggles start / stop ==="
 P=$(free_port); export CZ_FILES_PORT="$P"
 # '1' starts, '1' again stops, '0' exits. Two keystrokes, one session.
@@ -199,7 +216,13 @@ boxed "browse screen" "$out"
 bs=$(strip "$out")
 has "$bs" "tenbytes" "browse lists the file"
 has "$bs" "10B" "size carries a unit (regression: du -h printed a bare '10')"
-has "$bs" "$ROOT" "browse names the folder it is showing"
+# The browser shows a breadcrumb relative to the shared root ("/" at the top)
+# rather than the absolute path, which on this root is long enough to be
+# truncated to nothing useful on a 53-column panel.
+hasnt "$bs" "$ROOT" "browse does not print the absolute path"
+grep -q '^║  /  *║$' <<< "$bs" && ok "browse shows / as the breadcrumb at the root" \
+    || { case "$bs" in *"║  / "*) ok "browse shows / as the breadcrumb at the root" ;;
+         *) bad "no breadcrumb at the root: $(printf '%s' "$bs" | sed -n 2p)" ;; esac; }
 
 echo "=== usage ==="
 out=$(bash "$CZ" bogus 2>&1); rc=$?

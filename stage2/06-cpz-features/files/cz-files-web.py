@@ -28,9 +28,10 @@ Other constraints that shaped this code:
    user through PAM and runs a no-op, reading the password from stdin -- which
    avoids forking a pty inside a threaded server.
 
-Only files can be deleted, never directories: recursive deletion over a web form
-is too easy to trigger by accident for the benefit it adds. Folders can be
-created, just not removed from here.
+Files can be deleted, and so can folders - but only when they are empty. A
+recursive delete from a web form is too easy to trigger by accident for the
+benefit it adds, so rmdir is used and a folder with contents is refused with
+that reason. Folders can be created here too.
 """
 
 import html
@@ -801,8 +802,19 @@ class Handler(BaseHTTPRequestHandler):
         if target == self.store.root:
             return self._redirect(parent, error="cannot delete the shared root")
         if os.path.isdir(target):
+            # Only an EMPTY folder. Recursive deletion from a web form stays
+            # refused (see the module docstring): one mis-click should never be
+            # able to take a folder's contents with it. rmdir itself fails on a
+            # non-empty directory, so this is the whole guarantee.
+            try:
+                os.rmdir(target)
+            except OSError as exc:
+                return self._redirect(
+                    parent,
+                    error="folder not empty - remove its files first (%s)"
+                    % (exc.strerror or exc))
             return self._redirect(parent,
-                                  error="folders cannot be deleted from the web UI")
+                                  message="removed folder %s" % os.path.basename(rel))
         if not os.path.isfile(target):
             return self._redirect(parent, error="no such file")
         try:

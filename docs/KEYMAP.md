@@ -281,8 +281,12 @@ The Files web server uses the same rule.
 |-----|----------|
 | `1` | Start / stop the web server (the row label follows the current state) |
 | `2` | Change the shared folder |
-| `3` | Browse files |
+| `3` | Browse files — walks folders: a number or ENTER opens a folder, `0` goes up (leaving at the shared root), `8`/`9` page |
 | `0` | Back — stops the server |
+
+Deleting in the web UI: files can be deleted, and so can folders — but only
+empty ones. A folder with contents is refused with "folder not empty", because
+recursive deletion from a web form is too easy to trigger by accident.
 
 The server is **not started when Files opens**: it is a write/delete endpoint on
 the LAN, so row `1` is the switch, showing `Start web server` while stopped and

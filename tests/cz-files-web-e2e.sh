@@ -4,7 +4,8 @@
 # This serves file read, write, create and delete to the local network, so the
 # tests concentrate on what must never break: the login gate, path containment
 # (including via encoded separators and symlinks), upload integrity across the
-# parser's chunk boundary, folder creation, and refusal to delete directories.
+# parser's chunk boundary, folder creation, deleting an EMPTY folder, and
+# refusing to delete one that still has contents.
 #
 # Password checking is exercised for real by putting a mock `sudo` on PATH: the
 # server shells out to `sudo -S -k -p "" true`, so the mock sees the same call
@@ -261,12 +262,28 @@ c=$(req -o "$WORK/body" -w '%{http_code}' --data-urlencode "path=gone.txt" "$BAS
 [ "$c" = 303 ] && ok "delete redirects" || bad "delete gave $c"
 [ ! -e "$ROOT/gone.txt" ] && ok "file was deleted" || bad "file still present"
 
-echo "=== delete refuses directories ==="
+echo "=== a NON-EMPTY folder is refused ==="
 req -o /dev/null --data-urlencode "path=Photos" "$BASE/delete"
-[ -d "$ROOT/Photos" ] && ok "folder deletion refused, Photos/ intact" || bad "FOLDER WAS DELETED"
-[ -f "$ROOT/Photos/p.txt" ] && ok "folder contents intact" || bad "folder contents lost"
+[ -d "$ROOT/Photos" ] && ok "folder with contents is not deleted" || bad "FOLDER WAS DELETED"
+[ -f "$ROOT/Photos/p.txt" ] && ok "its contents are intact" || bad "folder contents lost"
+# The refusal travels as err= in the 303 Location, not in this response body.
+hdr=$(req -D - -o /dev/null --data-urlencode "path=Photos" "$BASE/delete")
+case "$hdr" in
+    *"err="*"not%20empty"*|*"err="*"not empty"*)
+        ok "the refusal says the folder is not empty" ;;
+    *) bad "no explanation for the refused folder delete: $(printf '%s' "$hdr" | grep -i location)" ;;
+esac
+
+echo "=== an EMPTY folder is deleted ==="
+# emptydir/ is created by the fixture and nothing writes into it.
+req -o /dev/null --data-urlencode "path=emptydir" "$BASE/delete"
+[ ! -e "$ROOT/emptydir" ] && ok "an empty folder is removed" || bad "empty folder survived"
 req -o /dev/null --data-urlencode "path=" "$BASE/delete"
 [ -d "$ROOT" ] && ok "deleting the shared root is refused" || bad "SHARED ROOT WAS DELETED"
+# The root is a folder too, so it must be refused by the dedicated check rather
+# than by rmdir's "not empty" (the fixture root always has entries).
+req -o /dev/null --data-urlencode "path=../" "$BASE/delete"
+[ -d "$ROOT" ] && ok "an escape-shaped path cannot remove the root" || bad "ROOT WAS DELETED"
 
 echo "=== delete cannot escape the root ==="
 req -o /dev/null --data-urlencode "path=../../outside.txt" "$BASE/delete"

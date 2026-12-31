@@ -114,49 +114,81 @@ prompt_path() {
     return 0
 }
 
+# Panel browser. It walks folders now: Enter on a directory opens it, and 0
+# goes back up (or leaves, at the shared root). The old version listed only the
+# shared root, flat, so a subfolder's contents were unreachable from the panel.
+#
+# Entries are numbered 1..8 per page so a directory can be opened by number
+# alone, and 8/9 page through a long folder. Only directories are openable; a
+# file row shows its size and nothing else, because this browser is for looking
+# at and moving into the tree — the web UI is the place to upload and delete.
 do_browse() {
     local -a entries
-    local show=8 page=0 total f n i start end pages
+    local dir="${CZ_BROWSE_START:-$ROOT}" show=8 page=0 total f n i start end pages kind label k
+    [ -d "$dir" ] || dir="$ROOT"
     while :; do
-        # Directories first: %y sorts 'd' before 'f' ascending.
-        mapfile -t entries < <(find "$ROOT" -mindepth 1 -maxdepth 1 -printf '%y\t%f\n' 2>/dev/null \
+        mapfile -t entries < <(find "$dir" -mindepth 1 -maxdepth 1 -printf '%y\t%f\n' 2>/dev/null \
             | sort -t$'\t' -k1,1 -k2,2)
         total=${#entries[@]}
         pages=$(( (total + show - 1) / show )); [ "$pages" -lt 1 ] && pages=1
         [ "$page" -ge "$pages" ] && page=$(( pages - 1 ))
         [ "$page" -lt 0 ] && page=0
-        hdr_lite "FILES IN ROOT"
-        info "  ${ROOT:0:47}" "  ${DIM}${ROOT:0:47}${R}"
+        hdr_lite "FILES"
+        # Breadcrumb relative to the shared root, so the panel does not print a
+        # long absolute path that gets truncated to nothing useful.
+        local shown="${dir#"$ROOT"}"; shown="${shown:-/}"
+        info "  ${shown:0:46}" "  ${DIM}${shown:0:46}${R}"
         if [ "$total" = 0 ]; then
             info "  (empty)" "  ${DIM}(empty)${R}"
         else
             start=$(( page * show )); end=$(( start + show ))
             [ "$end" -gt "$total" ] && end=$total
             for (( i=start; i<end; i++ )); do
-                n="${entries[i]#*$'\t'}"
-                if [ "${entries[i]%%$'\t'*}" = d ]; then
-                    row1 "$(( i + 1 ))" "${n:0:40}/"
+                kind="${entries[i]%%$'\t'*}"; n="${entries[i]#*$'\t'}"
+                if [ "$kind" = d ]; then
+                    label="${n:0:40}/"
                 else
                     # du -h prints a bare "10" for a 10-byte file; numfmt always
                     # carries a unit so the column is unambiguous.
-                    f=$(stat -c %s "$ROOT/$n" 2>/dev/null)
+                    f=$(stat -c %s "$dir/$n" 2>/dev/null)
                     f=$(numfmt --to=iec --suffix=B "${f:-0}" 2>/dev/null) || f="?"
-                    row1 "$(( i + 1 ))" "$(printf '%-27.27s %7s' "${n:0:27}" "${f:-?}")"
+                    label="$(printf '%-27.27s %7s' "${n:0:27}" "${f:-?}")"
                 fi
+                row1 "$(( i + 1 ))" "${label}"
             done
             [ "$pages" -gt 1 ] && \
                 info "  $(( start + 1 ))-$end of $total   8 next / 9 prev" \
                      "  ${DIM}$(( start + 1 ))-$end of $total   8 next / 9 prev${R}"
         fi
-        row1 0 "Back"
+        info "  ENTER or number opens a folder   0 up / back" \
+             "  ${DIM}ENTER/number opens a folder   0 up / back${R}"
         bbot
         # `|| return` matters: without it a closed stdin makes read fail forever
         # and this loop redraws in a tight spin.
         read -r -n1 -s k || return
         case "$k" in
-          0) return ;;
+          0)  # Up one level, or leave at the shared root.
+              if [ "$dir" != "$ROOT" ]; then
+                  dir=$(dirname "$dir")
+                  page=0
+              else
+                  return
+              fi
+              ;;
           8) [ "$pages" -gt 1 ] && page=$(( (page + 1) % pages )) ;;
           9) [ "$pages" -gt 1 ] && page=$(( (page + pages - 1) % pages )) ;;
+          [1-8])
+              # A row number opens that entry if it is a directory. The key is
+              # the row on screen, not the page-relative index.
+              i=$(( page * show + k - 1 ))
+              [ "$i" -lt "$total" ] || continue
+              kind="${entries[i]%%$'\t'*}"; n="${entries[i]#*$'\t'}"
+              [ "$kind" = d ] || continue
+              dir="$dir/$n"; page=0
+              ;;
+          j) [ "$page" -lt $(( pages - 1 )) ] && page=$(( page + 1 )) ;;
+          k) [ "$page" -gt 0 ] && page=$(( page - 1 )) ;;
+          *) continue ;;
         esac
     done
 }
