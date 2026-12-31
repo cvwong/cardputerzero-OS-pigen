@@ -2,24 +2,37 @@ dj4ghub — vendored source provenance
 ====================================
 
 Upstream  https://github.com/cvwong/dj4ghub
-Commit    e5609412a4b5d2920be7b8989bb82f1b6b0a8d67
-Date      2027-01-01T00:22:05+08:00
-Version   2.11.5
+Commit    b0a3b2735568f3fc40a6f2b35678830cc02e7580
+Date      2027-01-01T00:43:14+08:00
+Version   2.11.7
 License   MIT, (c) 2026 cvwong — see LICENSE
 
 Files taken from that commit (sha256 of the files AS SHIPPED HERE):
 
-  dji4ghub.py  a5111e511a2df46c75a3b9846a54c73d4d1385e6750e80b7b2221a4a88d9e7ad  verbatim
+  dji4ghub.py  dfde9e13e98ed041290d5ae35787a68f57cb62bd280622ee285eb338ebd2b449  verbatim
   LICENSE      0dabdcd5266e4f19ff47489154ee93cbc07e2efc6db06cd8520cbb53d44e4d3f  verbatim
 
 Both files are upstream verbatim — nothing in this directory is locally modified,
 so a future bump is a plain copy plus a new pin. Verified at vendor time with
-`git show e560941:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
+`git show b0a3b27:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
 `grep -c 'LOCAL PATCH'` (zero).
 
 History of the pin
 
-  2.11.5  e560941 verbatim, current. The SMS field's hint line slid right as
+  2.11.7  b0a3b27 verbatim, current. _wrap_for_display sliced by character
+          count and ignored explicit newlines, so "a\nb" counted as one line
+          and the composer drew it on one row. It now splits on newlines first,
+          then hard-wraps each segment at the width. Upstream suite: 173.
+
+  2.11.6  bab274f verbatim. Fn+2 cancelled the SMS composer: the
+          escape handler matched only the xterm/rxvt F2 forms, while the panel
+          runs TERM=linux where F2 is ESC [ [ B, and an unmatched escape fell
+          through to cancel. All four forms are now accepted through
+          NEWLINE_SEQUENCES. The editing cursor is hidden (ESC[?25l) and
+          restored on exit (ESC[?25h), because its blink against the hint line
+          was distracting on a 53-column panel. Upstream suite: 172.
+
+  2.11.5  e560941 verbatim. The SMS field's hint line slid right as
           each character was typed: draw() moved the cursor to the end of the
           text before writing the footer, so the hint started one column
           further right per character. It now positions the footer at column 1
