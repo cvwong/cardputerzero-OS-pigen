@@ -51,20 +51,20 @@ check_sha() { # check_sha <dir> <file> <want>
     [ "$got" = "$3" ] && ok "$2 matches the pinned blob" \
         || bad "$2 does not match the pin (got ${got:-missing})"
 }
-DJI4GHUB_COMMIT=7a4cf7da1ae3511e318f38f22f2c44185ae24533
+DJI4GHUB_COMMIT=7c4889a5d5b0d6add04e1f02ace88965d0afb1e0
 DJI4G_COMMIT=b90d5fac2f84ac031ffd14ed7c1f3206a5c0f63c
 # Both pins are upstream VERBATIM blobs. dji4ghub.py's earlier locally patched
 # blobs were b89ec9b870f10336753597fcf9439abbd524d444ab216414de4a5b4351cb5478
 # (2.10.0, shipped in images ed84bbf and 8856a41), d73ccc2d...9061b (2.10.2 with
 # the hint patch) and b4f42fa620188bd8...bff3af6f (2.8.0, shipped in image
 # 9835336); both patches are upstream now.
-check_sha "$APP_SRC"  dji4ghub.py 0fb61747cfaf2817aeaa679261daee4e8a83f85eb2d1fac0c349d771c76bf809
+check_sha "$APP_SRC"  dji4ghub.py 3bd7c081c3a9ccf22db054db42899437c078be1d22928eecf5b758b81cc34614
 check_sha "$APP_SRC"  LICENSE     0dabdcd5266e4f19ff47489154ee93cbc07e2efc6db06cd8520cbb53d44e4d3f
 check_sha "$BACK_SRC" dji4g       530cffe20af3b5df742a9741cb2ded5dbeffe2dfa8926e9910bdcfdcecea5240
 check_sha "$BACK_SRC" LICENSE     d5cc4e65a7b0ab95080cf8b0f89b61459a57f765dfdbbad619de40fb7ec29a7c
-grep -qF '__version__ = "2.11.3"' "$APP_SRC/dji4ghub.py" \
-    && ok "the front end is the pinned 2.11.3" \
-    || bad "dji4ghub.py is not 2.11.3 - UPSTREAM's commit and this file disagree"
+grep -qF '__version__ = "2.11.4"' "$APP_SRC/dji4ghub.py" \
+    && ok "the front end is the pinned 2.11.4" \
+    || bad "dji4ghub.py is not 2.11.4 - UPSTREAM's commit and this file disagree"
 # Anchored on the header line, not the bare hash: UPSTREAM's pin-history section
 # also names the current commit, so an unanchored grep kept passing with the
 # header reverted to the previous pin (mutation-tested).
@@ -151,7 +151,7 @@ done
 # Anchored on the exact claim, not the bare word: "verbatim" also appears in the
 # pin table and the history section, so a plain grep survived deleting the
 # sentence (mutation-tested).
-grep -qE '^  dji4ghub\.py  0fb61747[0-9a-f]{56}  verbatim$' "$APP_SRC/UPSTREAM" \
+grep -qE '^  dji4ghub\.py  3bd7c081[0-9a-f]{56}  verbatim$' "$APP_SRC/UPSTREAM" \
     && grep -qF 'Both files are upstream verbatim' "$APP_SRC/UPSTREAM" \
     && grep -qF 'b89ec9b870f10336753597fcf9439abbd524d444ab216414de4a5b4351cb5478' "$APP_SRC/UPSTREAM" \
     && grep -q 'Why the local patch existed' "$APP_SRC/UPSTREAM" \

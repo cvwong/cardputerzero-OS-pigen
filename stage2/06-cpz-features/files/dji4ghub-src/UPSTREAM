@@ -2,24 +2,33 @@ dj4ghub — vendored source provenance
 ====================================
 
 Upstream  https://github.com/cvwong/dj4ghub
-Commit    7a4cf7da1ae3511e318f38f22f2c44185ae24533
-Date      2026-12-31T23:41:19+08:00
-Version   2.11.3
+Commit    7c4889a5d5b0d6add04e1f02ace88965d0afb1e0
+Date      2027-01-01T00:01:43+08:00
+Version   2.11.4
 License   MIT, (c) 2026 cvwong — see LICENSE
 
 Files taken from that commit (sha256 of the files AS SHIPPED HERE):
 
-  dji4ghub.py  0fb61747cfaf2817aeaa679261daee4e8a83f85eb2d1fac0c349d771c76bf809  verbatim
+  dji4ghub.py  3bd7c081c3a9ccf22db054db42899437c078be1d22928eecf5b758b81cc34614  verbatim
   LICENSE      0dabdcd5266e4f19ff47489154ee93cbc07e2efc6db06cd8520cbb53d44e4d3f  verbatim
 
 Both files are upstream verbatim — nothing in this directory is locally modified,
 so a future bump is a plain copy plus a new pin. Verified at vendor time with
-`git show 7a4cf7d:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
+`git show 7c4889a:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
 `grep -c 'LOCAL PATCH'` (zero).
 
 History of the pin
 
-  2.11.3  7a4cf7d verbatim, current. The SMS number prompt became a field too:
+  2.11.4  7c4889a verbatim, current. On the panel, ENTER in the SMS number
+          field appeared to do nothing: the field accepted only "\r", and an
+          LF fell through every branch silently. The panel driver, an SSH pty
+          and a raw-mode console do not agree on which byte Enter produces, so
+          both are now accepted. That makes Ctrl+J (0x0A) unusable for a newline,
+          so F2 is the newline key: it arrives as ESC O Q or ESC [ 1 2 ~, which
+          the escape handler now reads whole and matches before treating ESC as
+          a cancel. Upstream suite: 169.
+
+  2.11.3  7a4cf7d verbatim. The SMS number prompt became a field too:
           on the panel the 49-column input() prompt wrapped at 53 columns and
           left the cursor at the top-right edge with no hint about which key
           advances, which read as a stuck screen. read_multiline() gained a
