@@ -197,46 +197,69 @@ The current setting is marked `(current)` and moves immediately on selection.
 
 ### `2` Music
 
-`cz-music` runs cmus, sized for the 53-column panel rather than cmus's
-defaults. It seeds `~/.config/cmus/rc` once — ALSA output, software volume,
-`tree_width_percent 40`, the cyan theme and a progress bar — and never
-overwrites a config you have edited. `~/Music` is created with a short README on
-first run; add it to the library from cmus's browser view (`5`, then `a` →
-`add -l`), which cmus remembers in its cache.
+Our own curses player, with cmus as the audio engine. The UI is
+`/usr/local/lib/cz-music/player.py`: a now-playing line with artist and title, a
+position bar, and a scrolling library list of everything under `~/Music`.
+Decoding stays with cmus because Debian's package already ships the input
+plugins this image needs; an mpv backend would add ~30 MB of ffmpeg libraries
+for the same formats.
 
-The CLI surface exists for the launcher and scripts:
+The layout follows musikcube (github.com/clangen/musikcube) as a reference:
+list, now-playing row, transport line. musikcube itself is C++20 with a heavy
+dependency tree, and its "armv8" release is actually 32-bit armhf, so it is not
+shipped.
+
+| Key | Action |
+|-----|--------|
+| `ENTER` | Play the selected file |
+| `SPACE` | Pause / resume |
+| `n` / `p` | Next / previous |
+| `+` / `-` | Volume (software: the codec's Speaker mixer is only a switch) |
+| `s` | Stop |
+| `r` | Rescan `~/Music` |
+| `q` / `ESC` | Quit |
+
+CLI surface for scripts and the menu:
 
 | Subcommand | Action |
 |------------|--------|
-| `cz-music` | Start cmus |
-| `cz-music now` | One line for a panel status view: `> Artist - Title 1:23/4:05`; prints nothing and exits non-zero when stopped |
-| `cz-music play` / `next` / `prev` / `stop` | Same as `cmus-remote -u / -n / -r / -s` |
-| `cz-music library` | Show and create the music folder |
-
-`q` is rebound to a plain quit, so leaving takes one key like every other
-`cz-*` tool. musikcube was evaluated as the model for this and rejected as the
-engine: Debian dropped its package after bullseye, and its "armv8" release is
-actually a 32-bit armhf build this arm64 image has no runtime for.
+| `cz-music` | Start the player |
+| `cz-music now` | One line: `> Artist - Title 1:23/4:05`; nothing and exit 1 when stopped |
+| `cz-music play` / `next` / `prev` / `stop` | Transport via `cmus-remote -C` |
+| `cz-music volume [N]` | Read or set software volume |
+| `cz-music library` | Show and create `~/Music` |
 
 ### `3` News
 
-newsboat is the reader: read state, offline article cache and a curses UI built
-for terminals this size. `cz-news` seeds `~/.newsboat/{urls,config}` on first
-run and adds three subcommands:
+Our own RSS/Atom reader, replacing newsboat on this image. The UI is
+`/usr/local/lib/cz-news/reader.py`: a source strip, a story list with an unread
+dot (`●`), and a reading pane for the item you open. Unread state and an article
+cache live in `~/.cz-news/`, so a restart paints instantly and items stay
+readable offline.
+
+The layout follows FeedScope (github.com/howardli/FeedScope) as a reference. It
+is not shipped: its Zhihu/X/Reddit sources need a resident Google Chrome tab and
+its UI is Textual, neither of which fits a 53x14 console. Feed autodiscovery and
+per-feed error isolation come from picofeed
+(github.com/seenaburns/picofeed).
+
+| Key | Action |
+|-----|--------|
+| `j` / `k`, up / down | Move in the list |
+| `PGDN` / `PGUP` | Move ten items |
+| `ENTER` | Open the article (marks it read) |
+| `r` | Reload every feed |
+| `a` | Mark everything read |
+| `q` / `ESC` | Back (from an article) / quit (from the list) |
 
 | Subcommand | Action |
 |------------|--------|
-| `cz-news` | Read — execs newsboat |
-| `cz-news add <page-or-feed>` | Add a URL, resolving a site homepage to the feed declared in its `<head>` |
-| `cz-news check` | Fetch every subscribed feed in parallel; report `OK` / `FAIL` per feed and exit non-zero if any is dead |
-| `cz-news list` | Print the subscribed URLs |
+| `cz-news` | Read |
+| `cz-news add <page-or-feed>` | Subscribe; a homepage is resolved to its feed |
+| `cz-news list` | Show subscriptions |
+| `cz-news check` | Validate every subscription |
 
-Autodiscovery and per-feed error isolation come from
-[seenaburns/picofeed](https://github.com/seenaburns/picofeed) (MIT) as a
-reference. picofeed itself is a 369-line one-shot RSS printer with no pager, no
-read state and a hardcoded 70-column layout, so newsboat stays the engine and
-only those two ideas are adopted. `cz-feeds` is the stdlib-Python helper behind
-both (`discover` / `check`).
+The subscription list is `~/.cz-news/urls`, one URL per line.
 
 ### `9` Files
 

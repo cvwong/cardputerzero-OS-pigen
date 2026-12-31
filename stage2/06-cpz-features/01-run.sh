@@ -159,6 +159,7 @@ apt-get install -y /tmp/camera.deb
 rm -f /tmp/camera.deb
 CHROOT
 install -D -m 0755 files/cz-news          "${ROOTFS_DIR}/usr/local/bin/cz-news"
+install -D -m 0644 files/cz-news-src/reader.py "${ROOTFS_DIR}/usr/local/lib/cz-news/reader.py"
 install -D -m 0755 files/cz-feeds         "${ROOTFS_DIR}/usr/local/bin/cz-feeds"
 install -D -m 0644 files/newsboat-urls    "${ROOTFS_DIR}/usr/share/cz/newsboat-urls"
 install -D -m 0644 files/newsboat-config  "${ROOTFS_DIR}/usr/share/cz/newsboat-config"
@@ -169,8 +170,9 @@ install -D -m 0755 files/cz-eth  "${ROOTFS_DIR}/usr/local/bin/cz-eth"
 # cz-calc is pure-stdlib python3.
 install -D -m 0755 files/cz-ssh  "${ROOTFS_DIR}/usr/local/bin/cz-ssh"
 install -D -m 0755 files/cz-calc "${ROOTFS_DIR}/usr/local/bin/cz-calc"
-# Music: cz-music wraps cmus with a panel-sized config and a now-playing query.
+# Music: our own curses UI (player.py) with cmus as the audio engine.
 install -D -m 0755 files/cz-music "${ROOTFS_DIR}/usr/local/bin/cz-music"
+install -D -m 0644 files/cz-music-src/player.py "${ROOTFS_DIR}/usr/local/lib/cz-music/player.py"
 
 # Calendar: our own stdlib curses app (BonsaiDen/cursive_calendar_view is the
 # layout reference; that project is a Rust widget for the cursive toolkit, which

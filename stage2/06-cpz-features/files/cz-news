@@ -1,93 +1,49 @@
 #!/bin/bash
-# cz-news — newsboat, seeded on first run, with feed helpers on the side.
+# cz-news — RSS/Atom news reader for the panel. Replaces newsboat on this image.
 #
-# newsboat stays the reader: it keeps read state, caches articles for offline
-# reading, and its curses UI is built for terminals this size. Two behaviours
-# from picofeed (https://github.com/seenaburns/picofeed, MIT) are added here
-# because newsboat does not expose them — that project is a 369-line one-shot
-# RSS printer, so it is the reference for what to offer, not an engine to ship:
+# The reader is cz-news-src/reader.py: a stdlib-Python curses app (urllib +
+# xml.etree), laid out for 53x14, with unread state and an article cache under
+# ~/.cz-news so a restart paints instantly and items stay readable offline.
 #
-#   add <page-or-feed>  Resolve a site homepage to its declared feed (picofeed's
-#                       autodiscovery), then append it to the urls file. A URL
-#                       that is already a feed is added as given.
-#   check               Fetch every seeded URL in parallel and report which are
-#                       dead, so a stale feed is visible instead of silently
-#                       contributing nothing (picofeed's per-feed isolation).
+# Why replace newsboat rather than wrap it: newsboat works and is well built,
+# but its UI is fixed to its own layout and its state lives in a binary cache.
+# Owning the reader lets the panel layout be designed for this screen and keeps
+# the state inspectable. The behaviour borrowed from two references is unchanged
+# from the earlier wrapper: FeedScope's source-strip/list/reading-pane shape,
+# and picofeed's feed autodiscovery plus per-feed error isolation.
 #
-# Usage:  cz-news          read (newsboat)
-#         cz-news add URL  add a feed, discovering it from a page if needed
-#         cz-news check    test every subscribed feed
-#         cz-news list     show the subscribed URLs
+# Usage:  cz-news                 read
+#         cz-news add <url>       subscribe (a homepage is resolved to its feed)
+#         cz-news list            show subscriptions
+#         cz-news check           validate every subscription
 set -u
 
-URLS_SRC=${CZ_NEWS_URLS:-/usr/share/cz/newsboat-urls}
-CONF_SRC=${CZ_NEWS_CONF:-/usr/share/cz/newsboat-config}
-FEEDS=${CZ_FEEDS:-/usr/local/bin/cz-feeds}
-D="${CZ_NEWS_DIR:-$HOME/.newsboat}"
+PY=${CZ_NEWS_PYTHON:-/usr/bin/python3}
+LEGACY=${CZ_NEWS_LEGACY:-/usr/share/cz/newsboat-urls}
 
-if ! command -v newsboat >/dev/null 2>&1; then
-    printf 'newsboat not installed.\nRun: sudo apt install newsboat\npress any key'
-    read -r -n1 -s _
+if [ -n "${CZ_NEWS_READER:-}" ]; then
+    READER=$CZ_NEWS_READER
+else
+    READER=$(dirname "${BASH_SOURCE[0]}")/cz-news-src/reader.py
+    [ -f "$READER" ] || READER=/usr/local/lib/cz-news/reader.py
+fi
+
+if [ ! -f "$READER" ]; then
+    printf 'cz-news: missing reader at %s\n' "$READER" >&2
+    exit 1
+fi
+if ! command -v "$PY" >/dev/null 2>&1; then
+    printf 'cz-news: python3 is required\n' >&2
     exit 1
 fi
 
+D=${CZ_NEWS_DIR:-$HOME/.cz-news}
 mkdir -p "$D"
-[ -s "$D/urls" ]   || install -m 0644 "$URLS_SRC"   "$D/urls"
-[ -s "$D/config" ] || install -m 0644 "$CONF_SRC"   "$D/config"
 
-# One URL per line, no blanks or comments, which is the format newsboat reads.
-normalise_urls() {
-    awk 'NF && $1 !~ /^#/ { print $1 }' "$D/urls" | sort -u > "$D/urls.tmp" 2>/dev/null || return 1
-    mv "$D/urls.tmp" "$D/urls"
-}
+# Seed the subscription list on first run from the image's starter feeds, so a
+# fresh device has something to read. Never overwrite an existing list.
+if [ ! -s "$D/urls" ] && [ -r "$LEGACY" ]; then
+    install -m 0644 "$LEGACY" "$D/urls"
+fi
 
-cmd_add() {
-    local target="${1:-}"
-    if [ -z "$target" ]; then
-        printf 'usage: cz-news add <page-or-feed-url>\n' >&2
-        return 2
-    fi
-    local feed="$target"
-    # If the URL is already a feed, use it. Otherwise look for a <link> in the
-    # page's head; if that finds nothing, the URL is added as given and
-    # `cz-news check` will say whether it works.
-    if command -v "$FEEDS" >/dev/null 2>&1; then
-        local discovered
-        if discovered=$("$FEEDS" discover "$target" 2>/dev/null); then
-            feed=$(printf '%s\n' "$discovered" | head -1)
-        fi
-    fi
-    if grep -qxF "$feed" "$D/urls" 2>/dev/null; then
-        printf 'already subscribed: %s\n' "$feed"
-        return 0
-    fi
-    printf '%s\n' "$feed" >> "$D/urls"
-    normalise_urls
-    printf 'added: %s\n' "$feed"
-}
-
-cmd_check() {
-    if ! command -v "$FEEDS" >/dev/null 2>&1; then
-        printf 'cz-feeds is missing, cannot check feeds\n' >&2
-        return 1
-    fi
-    local urls
-    mapfile -t urls < <(awk 'NF && $1 !~ /^#/ { print $1 }' "$D/urls" 2>/dev/null)
-    if [ "${#urls[@]}" -eq 0 ]; then
-        printf 'no feeds subscribed yet\n' >&2
-        return 1
-    fi
-    "$FEEDS" check "${urls[@]}"
-}
-
-cmd_list() {
-    awk 'NF && $1 !~ /^#/ { print $1 }' "$D/urls" 2>/dev/null
-}
-
-case "${1:-}" in
-  add)   shift; cmd_add "$@" ;;
-  check) cmd_check ;;
-  list)  cmd_list ;;
-  '')    exec newsboat ;;
-  *)     printf 'usage: cz-news [add <url> | check | list]\n' >&2; exit 2 ;;
-esac
+exec "$PY" -I "$READER" "$@"

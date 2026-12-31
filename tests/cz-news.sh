@@ -1,20 +1,20 @@
 #!/bin/bash
-# Tests for cz-news (the newsboat wrapper) and cz-feeds (its feed helper),
-# behind main-screen key 3.
+# Tests for cz-news (our own reader) behind main-screen key 3.
 #
-# The behaviours under test come from picofeed (github.com/seenaburns/picofeed,
-# MIT), used as the reference rather than the engine: it is a 369-line one-shot
-# RSS printer with no pager, no state and a hardcoded 70-column layout, so
-# newsboat stays the reader and only two of its ideas are adopted —
-# feed autodiscovery, and per-feed error isolation when validating a list.
+# cz-news replaced newsboat: reader.py is stdlib Python curses with its own
+# unread state and article cache. The two references are unchanged from the
+# earlier wrapper — FeedScope for the source-strip/list/reading-pane shape,
+# picofeed for feed autodiscovery and per-feed error isolation.
 #
-# Everything runs offline: HTTP goes through fixtures served by a local
-# server, and newsboat is a stub. Nothing here touches the network.
+# Everything runs offline against a local fixture server: no network, no
+# terminal. The reader's screens are rendered through a bounds-checking fake
+# screen, so a row that would overflow the 53-column panel fails here.
 # Run: bash tests/cz-news.sh
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$HERE/.."
 NEWS="$REPO/stage2/06-cpz-features/files/cz-news"
+READER="$REPO/stage2/06-cpz-features/files/cz-news-src/reader.py"
 FEEDS="$REPO/stage2/06-cpz-features/files/cz-feeds"
 INSTALL="$REPO/stage2/06-cpz-features/01-run.sh"
 WORK=$(mktemp -d)
@@ -41,15 +41,26 @@ for f in "$NEWS" "$FEEDS"; do
     esac
 done
 [ -x "$FEEDS" ] && ok "cz-feeds is executable" || bad "cz-feeds is not executable"
+[ -f "$READER" ] && ok "reader.py exists" || bad "reader.py missing"
+python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "$READER" \
+    && ok "reader.py parses" || bad "reader.py python syntax"
+grep -qF 'files/cz-news-src/reader.py "${ROOTFS_DIR}/usr/local/lib/cz-news/reader.py"' "$INSTALL" \
+    && ok "reader.py installed to /usr/local/lib/cz-news" || bad "reader.py not installed"
 grep -qF 'files/cz-news' "$INSTALL" && ok "cz-news is installed" || bad "cz-news not installed"
 # Whitespace-tolerant: 01-run.sh aligns the install columns.
 grep -qE 'files/cz-feeds[[:space:]]+"\${ROOTFS_DIR}/usr/local/bin/cz-feeds"' "$INSTALL" \
     && ok "cz-feeds is installed next to cz-news" || bad "cz-feeds not installed"
 
-# The reader itself is newsboat: the wrapper must not invent a second UI.
-grep -qF 'exec newsboat' "$NEWS" \
-    && ok "the default (no argument) action runs newsboat" \
-    || bad "cz-news does not exec newsboat"
+# The reader is ours: the wrapper must run reader.py, and newsboat must not be
+# in the picture at all any more.
+grep -qE 'exec "\$PY".*"\$READER"' "$NEWS" \
+    && ok "the wrapper execs the python reader" \
+    || bad "cz-news does not exec reader.py"
+# Mentioning newsboat in a comment is how the replacement is explained; what
+# must not remain is a *dependency* on it — an exec, a path, or a config seed.
+grep -qE 'exec newsboat|/usr/share/cz/newsboat-config|~/\\.newsboat' "$NEWS" \
+    && bad "cz-news still depends on newsboat" \
+    || ok "cz-news no longer depends on newsboat (comments explaining why are fine)"
 
 # ---------------------------------------------------------------- fixtures ---
 # A tiny HTTP server so discovery and validation run against real responses
@@ -132,22 +143,18 @@ out=$("$FEEDS" 2>&1); rc=$?
 [ "$rc" = 2 ] && ok "no arguments is a usage error (exit 2)" || bad "no-args rc=$rc"
 
 # ------------------------------------------------------------- cz-news ------
-STUB="$WORK/bin"; mkdir -p "$STUB"
-cat > "$STUB/newsboat" <<'EOF'
-#!/bin/sh
-printf '%s\n' "newsboat $*"
-EOF
-chmod +x "$STUB/newsboat"
-ND="$WORK/newsboat"; mkdir -p "$ND"
-export PATH="$STUB:$PATH" CZ_NEWS_DIR="$ND" CZ_FEEDS="$FEEDS" \
-       CZ_NEWS_URLS="$WORK/urls.src" CZ_NEWS_CONF="$WORK/conf.src"
-printf 'https://example.invalid/one\n' > "$WORK/urls.src"
-printf 'text-width 50\n' > "$WORK/conf.src"
+# The reader keeps its own state under CZ_NEWS_DIR, which the wrapper also
+# honours, so everything below is a temp directory. The starter feed list is
+# seeded from CZ_NEWS_LEGACY; both live where the image puts them by default.
+ND="$WORK/cz-news"; mkdir -p "$ND"
+printf 'https://example.invalid/one\n' > "$WORK/starter-urls"
+export CZ_NEWS_DIR="$ND" CZ_NEWS_LEGACY="$WORK/starter-urls" CZ_FEEDS="$FEEDS"
 
+# With no tty the reader must refuse politely instead of drawing anything.
 out=$(bash "$NEWS" 2>&1); rc=$?
-ck "no argument execs newsboat" "newsboat" "$out"
-[ -f "$ND/urls" ] && ok "urls file is seeded on first run" || bad "urls not seeded"
-[ -f "$ND/config" ] && ok "config is seeded on first run" || bad "config not seeded"
+[ "$rc" -ne 0 ] && ok "no tty: exits non-zero (rc=$rc)" || bad "no tty: exited 0"
+ck "no tty: says it needs a console" "interactive terminal app" "$out"
+[ ! -s "$ND/cache.json" ] && ok "no tty: nothing was fetched" || bad "no tty: it fetched anyway"
 
 printf 'https://example.invalid/one\n' > "$ND/urls"
 out=$(bash "$NEWS" add "$BASE/index.html" 2>&1); rc=$?
@@ -172,6 +179,73 @@ ck "the dead feed is reported FAIL" "FAIL  $BASE/missing" "$out"
 
 out=$(bash "$NEWS" add 2>&1); rc=$?
 [ "$rc" = 2 ] && ok "add with no URL is a usage error" || bad "add no-arg rc=$rc"
+
+# ------------------------------------------------------------ the reader ----
+# Feed parsing, unread state and the two screens, all offline.
+python3 - "$READER" "$WORK" <<'PY' > "$WORK/reader.out" 2>&1
+import curses, json, os, sys
+
+reader_path, work = sys.argv[1], sys.argv[2]
+ns = {"__name__": "czreader"}
+exec(compile(open(reader_path).read(), reader_path, "exec"), ns)
+
+RSS = b"""<?xml version="1.0"?><rss version="2.0"><channel>
+<item><title>First &amp; best</title><link>https://ex.com/a</link>
+<description>&lt;p&gt;Hello &lt;b&gt;world&lt;/b&gt; text&lt;/p&gt;</description></item>
+<item><title>Second</title><link>https://ex.com/b</link></item></channel></rss>"""
+ATOM = b"""<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">
+<entry><title>Atom one</title><link href="https://ex.com/c"/>
+<summary>Sum <b>bold</b> tail</summary></entry></feed>"""
+
+rss_items = ns["parse_feed"](RSS, "https://ex.com/feed")
+atom_items = ns["parse_feed"](ATOM, "https://ex.com/feed")
+print("RSS_COUNT", len(rss_items))
+print("RSS_TITLE", rss_items[0]["title"])
+print("RSS_BODY", rss_items[0]["summary"])
+print("RSS_LINK", rss_items[1]["link"])
+print("ATOM_BODY", atom_items[0]["summary"])
+
+class Fake:
+    def __init__(self, rows, cols):
+        self.rows, self.cols, self.cells = rows, cols, {}
+    def getmaxyx(self): return self.rows, self.cols
+    def erase(self): self.cells.clear()
+    def refresh(self): pass
+    def addstr(self, y, x, text, attr=0):
+        if y < 0 or y >= self.rows or x < 0:
+            raise curses.error("out of bounds")
+        if x + len(text) > self.cols:
+            raise curses.error("line too long")
+        for i, ch in enumerate(text):
+            self.cells[(y, x + i)] = ch
+
+state = {"items": rss_items, "read": [rss_items[1]["id"]], "selected": 0,
+         "offset": 0, "mode": "list", "errors": []}
+for rows, cols in ((14, 53), (10, 36)):
+    screen = Fake(rows, cols)
+    ns["draw_list"](screen, state)
+    print("LIST_%dx%d OK" % (rows, cols))
+screen = Fake(14, 53)
+ns["draw_item"](screen, rss_items[0])
+print("ITEM_14x53 OK")
+
+# Unread marking persists through the reader's own state file.
+state_file = os.path.join(ns["CONF_DIR"], "state.json")
+ns["mark_read"](state, rss_items[0])
+print("MARKED", rss_items[0]["id"] in json.load(open(state_file))["read"])
+PY
+row() { grep -qF "$1" "$WORK/reader.out" && ok "$2" || bad "$2 (missing: $1)"; }
+row "RSS_COUNT 2" "RSS: both items parsed"
+row "RSS_TITLE First & best" "RSS: entity in <title> decoded"
+row "RSS_BODY Hello world text" "RSS: HTML body reduced to plain text"
+row "RSS_LINK https://ex.com/b" "RSS: per-item link"
+row "ATOM_BODY Sum bold tail" "Atom: nested markup inside <summary> kept"
+row "LIST_14x53 OK" "list renders at 53x14 with no overflow"
+row "LIST_10x36 OK" "list renders at the 36x10 minimum"
+row "ITEM_14x53 OK" "reading pane renders at 53x14"
+row "MARKED True" "marking read persists to state.json"
+grep -q "curses.error" "$WORK/reader.out" && bad "a screen overflowed or wrote out of bounds" \
+    || ok "no screen overflowed"
 
 echo
 if [ "$fail" = 0 ]; then echo "CZ-NEWS OK"; else echo "CZ-NEWS PROBLEM"; exit 1; fi

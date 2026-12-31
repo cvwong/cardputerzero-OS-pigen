@@ -32,7 +32,13 @@ ckno() { case "$3" in *"$2"*) bad "$1 (unexpectedly found '$2')" ;; *) ok "$1" ;
 head -1 "$APP" | grep -q '^#!/bin/bash' && ok "bash shebang" || bad "bash shebang"
 bash -n "$APP" && ok "cz-music parses" || bad "cz-music has a syntax error"
 grep -qF 'files/cz-music "${ROOTFS_DIR}/usr/local/bin/cz-music"' "$INSTALL" \
-    && ok "installed to /usr/local/bin" || bad "01-run.sh does not install cz-music"
+    && ok "cz-music installed to /usr/local/bin" || bad "01-run.sh does not install cz-music"
+REPO_PLAYER="$REPO/stage2/06-cpz-features/files/cz-music-src/player.py"
+[ -f "$REPO_PLAYER" ] && ok "player.py exists in the tree" || bad "player.py missing"
+python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "$REPO_PLAYER" \
+    && ok "player.py parses" || bad "player.py has a python syntax error"
+grep -qF 'files/cz-music-src/player.py "${ROOTFS_DIR}/usr/local/lib/cz-music/player.py"' "$INSTALL" \
+    && ok "player.py installed to /usr/local/lib/cz-music" || bad "player.py not installed"
 for m in "$REPO/stage2/06-cpz-features/files/cz-menu-theme" "$REPO/stage2/06-cpz-features/files/cz-menu"; do
     grep -q '2) need cz-music && cz-music ;;' "$m" \
         && ok "$(basename "$m"): key 2 runs cz-music" \
@@ -49,7 +55,9 @@ EOF
 cat > "$BIN/cmus-remote" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >> "$WORK/remote.log"
-if [ "\$1" = status ]; then cat "$WORK/status.txt" 2>/dev/null; fi
+# The -C form is the command; plain "cmus-remote status" treats "status" as a
+# file to add (measured on the device).
+if [ "\$1" = "-C" ] && [ "\$2" = "status" ]; then cat "$WORK/status.txt" 2>/dev/null; fi
 exit 0
 EOF
 chmod +x "$BIN/cmus" "$BIN/cmus-remote"
@@ -64,10 +72,16 @@ run() {  # run <args...> — prints stdout+stderr, sets $rc
 }
 
 # ---------------------------------------------------------------- config ----
-# Seeding happens on a normal start, not on a subcommand, so drive the default
-# branch with the cmus stub.
+# Seeding happens on a normal start, which now execs our own player rather than
+# cmus directly (the player starts cmus itself, under a pty). A stub player
+# stands in for curses, so what is tested is the wrapper's job: seed, hand over.
+STUB_PLAYER="$WORK/player.py"
+printf '%s\n' '#!/usr/bin/env python3' 'print("PLAYER-RAN")' > "$STUB_PLAYER"
+export CZ_MUSIC_PLAYER="$STUB_PLAYER"
 run
-[ -f "$WORK/cmus.log" ] && ok "a normal start launches cmus" || bad "cmus was not launched"
+ck "a normal start hands over to the player" "PLAYER-RAN" "$out"
+[ ! -f "$WORK/cmus.log" ] && ok "the wrapper does not start cmus itself (the player owns it)" \
+    || bad "the wrapper pre-started cmus, which would run a second instance"
 [ -d "$WORK/Music" ] && ok "the library folder is created" || bad "no library folder"
 [ -f "$WORK/Music/README.txt" ] && ok "a README seeds the empty folder" || bad "no README in the library"
 
@@ -117,14 +131,14 @@ grep -q '# keep me' "$CONF_RC" && ok "the repair leaves other lines untouched" \
 # ------------------------------------------------------------ now line -----
 status_set() { printf '%s\n' "$@" > "$WORK/status.txt"; }
 
-status_set "status playing" "file /tmp/x/song.mp3" "artist Simon" "title Golden" "position 83" "duration 245"
+status_set "status playing" "file /tmp/x/song.mp3" "tag artist Simon" "tag title Golden" "position 83" "duration 245"
 run now
 ck "playing line: marker, artist-title and clock" "> Simon - Golden 1:23/4:05" "$out"
 line=$(printf '%s' "$out" | head -1)
 [ "${#line}" -le 51 ] && ok "the line fits the panel width (${#line} <= 51)" \
     || bad "line is ${#line} columns, over 51"
 
-status_set "status paused" "file /tmp/x/a.mp3" "artist A" "title B" "position 5" "duration 60"
+status_set "status paused" "file /tmp/x/a.mp3" "tag artist A" "tag title B" "position 5" "duration 60"
 run now
 ck "paused line uses the pause marker" "|| A - B 0:05/1:00" "$out"
 
@@ -133,7 +147,7 @@ run now
 ck "falls back to the file name when there is no title" "long-file-name-song.mp3" "$out"
 
 LONG=$(printf 'VeryLongTitle%.0s' 1 2 3 4 5)
-status_set "status playing" "file /tmp/x/song.mp3" "artist Someone" "title $LONG" "position 1" "duration 90"
+status_set "status playing" "file /tmp/x/song.mp3" "tag artist Someone" "tag title $LONG" "position 1" "duration 90"
 run now
 line=$(printf '%s' "$out" | head -1)
 [ "${#line}" -le 51 ] && ok "a very long title is truncated to 51 columns (${#line})" \
@@ -155,25 +169,27 @@ run now
 cat > "$BIN/cmus-remote" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >> "$WORK/remote.log"
-if [ "\$1" = status ]; then cat "$WORK/status.txt" 2>/dev/null; fi
+# The -C form is the command; plain "cmus-remote status" treats "status" as a
+# file to add (measured on the device).
+if [ "\$1" = "-C" ] && [ "\$2" = "status" ]; then cat "$WORK/status.txt" 2>/dev/null; fi
 exit 0
 EOF
 chmod +x "$BIN/cmus-remote"
 mv "$BIN/cmus" "$WORK/cmus.hidden"
-status_set "status playing" "file /tmp/x/s.mp3" "artist X" "title Y"
+status_set "status playing" "file /tmp/x/s.mp3" "tag artist X" "tag title Y"
 run now
 ck "now works with cmus absent from PATH" "> X - Y" "$out"
 mv "$WORK/cmus.hidden" "$BIN/cmus"
 
 # -------------------------------------------------------- remote control ----
 : > "$WORK/remote.log"
-run play;   ck "play sends -u (toggle pause)" "-u" "$(cat "$WORK/remote.log")"
+run play;   ck "play toggles pause through -C" "-C player-pause" "$(cat "$WORK/remote.log")"
 : > "$WORK/remote.log"
-run next;   ck "next sends -n" "-n" "$(cat "$WORK/remote.log")"
+run next;   ck "next sends -C player-next" "-C player-next" "$(cat "$WORK/remote.log")"
 : > "$WORK/remote.log"
-run prev;   ck "prev sends -r" "-r" "$(cat "$WORK/remote.log")"
+run prev;   ck "prev sends -C player-prev" "-C player-prev" "$(cat "$WORK/remote.log")"
 : > "$WORK/remote.log"
-run stop;   ck "stop sends -s" "-s" "$(cat "$WORK/remote.log")"
+run stop;   ck "stop sends -C player-stop" "-C player-stop" "$(cat "$WORK/remote.log")"
 
 echo
 if [ "$fail" = 0 ]; then echo "CZ-MUSIC OK"; else echo "CZ-MUSIC PROBLEM"; exit 1; fi

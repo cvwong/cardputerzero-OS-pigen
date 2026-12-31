@@ -1,30 +1,30 @@
 #!/bin/bash
-# cz-music — music on the panel: cmus, sized and themed for the 53x14 console.
+# cz-music — the panel music player: our own UI, cmus as the audio engine.
 #
-# cmus is aarch64-native and already in the image. musikcube was considered as
-# the model instead of the engine: its Debian package is gone from trixie, and
-# its "armv8" release is actually a 32-bit armhf build (ELF 32-bit,
-# /lib/ld-linux-armhf.so.3) which this arm64 image has no runtime for. What it
-# does better that fits a small panel — a readable now-playing line and a
-# library folder to point at — is what this wrapper adds.
+# The UI is cz-music-src/player.py (stdlib curses, laid out for 53x14). It does
+# not decode audio itself: cmus does, because Debian's cmus package already
+# ships the input plugins this image needs, while an mpv backend would add
+# ~30 MB of ffmpeg libraries for the same formats. See the player's docstring
+# for the measured cmus-remote protocol (in particular that the command form is
+# `cmus-remote -C status`, and that metadata arrives as `tag artist ...`).
 #
-# The now-playing line is cmus's own `status` command fed through
-# format_print, so no second reader touches the terminal: cmus keeps the whole
-# screen, and `cz-music now` prints one line for the menu to show instead.
-# (musikcube's paned layout also assumes far more than 53 columns.)
+# This wrapper:
+#   * seeds ~/.config/cmus/rc once, sized for the panel, and repairs the
+#     `set colorscheme=cyan` line that 2.5 shipped — cmus rejects that form
+#     (`colorscheme` is a command, not a set-able option) and then aborts;
+#   * creates ~/Music with a README on first run;
+#   * exposes the CLI surface used by the launcher, scripts and tests.
 #
-# The config is written once, on first run, and never overwritten: a user's own
-# tweaks survive because the seeded file is only installed when absent.
+# Usage: cz-music [now | play | next | prev | stop | volume N | library]
 set -u
 
 LIB=${CZ_MUSIC_LIB:-$HOME/Music}
 CONF=${CZ_MUSIC_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/cmus}
 PY=${CZ_MUSIC_PYTHON:-/usr/bin/python3}
+PLAYER=${CZ_MUSIC_PLAYER:-/usr/local/lib/cz-music/player.py}
 CMUS=${CZ_MUSIC_CMUS:-cmus}
 REMOTE=${CZ_MUSIC_REMOTE:-cmus-remote}
 
-# `now` only needs the remote; requiring cmus to be launchable there would make
-# the menu's status line fail on a device where cmus is present but not on PATH.
 need_cmus() {
     command -v "$CMUS" >/dev/null 2>&1 && return 0
     printf 'cmus not installed.\nRun: sudo apt install cmus\npress any key'
@@ -32,32 +32,9 @@ need_cmus() {
     exit 1
 }
 
-# A music folder to index. Defaults to ~/Music, seeded with the folder so the
-# library view is never empty on a fresh device.
-seed_library() {
-    [ -d "$LIB" ] && return 0
-    if ! mkdir -p "$LIB" 2>/dev/null; then
-        return 1
-    fi
-    printf '%s\n' \
-        'Drop audio files here (~/Music) and listen under the Library view.' \
-        'Supported: mp3, flac, ogg/opus, wav, aac, mpc, wavpack, modplug.' \
-        > "$LIB/README.txt" 2>/dev/null || true
-}
-
-# First-run config. Values chosen for the panel, not copied blind:
-#   - alsa output (the image's asound.conf routes default to the ES8389 codec,
-#     and alsa.so is the plugin Debian's package ships first);
-#   - softvol, so volume works without a hardware mixer control;
-#   - tree_width_percent 40 rather than the default 33: at 53 columns the
-#     artist/album tree needs the room more than the track list does;
-#   - continue/repeat/shuffle off, so playback starts predictably;
-#   - the cyan theme, matching the launcher's cyan accents.
+# cmus 2.5-era line: `set colorscheme=cyan` is rejected ("no such option
+# colorscheme"), and cmus then dies with "init_all: BUG". Rewrite that one line.
 repair_config() {
-    # 2.5 shipped `set colorscheme=cyan`, which cmus rejects: `colorscheme` is a
-    # command taking a space-separated argument, and `set` only accepts
-    # key=value options. cmus prints an error and then aborts with
-    # "init_all: BUG", so every start failed. Rewrite just that line.
     [ -s "$CONF/rc" ] || return 0
     grep -q '^set colorscheme=' "$CONF/rc" 2>/dev/null || return 0
     sed -i 's|^set colorscheme=\(.*\)$|colorscheme \1|' "$CONF/rc" 2>/dev/null || return 0
@@ -65,7 +42,10 @@ repair_config() {
 
 seed_config() {
     mkdir -p "$CONF" 2>/dev/null || return 0
-    [ -s "$CONF/rc" ] && { repair_config; return 0; }
+    if [ -s "$CONF/rc" ]; then
+        repair_config
+        return 0
+    fi
     cat > "$CONF/rc" <<'RC'
 # cz-music — seeded once by cz-music; edit freely, it is yours after this.
 set output_plugin=alsa
@@ -76,82 +56,93 @@ set shuffle=false
 set tree_width_percent=40
 colorscheme cyan
 set progress_bar=line
-# q is "quit -i" (ask before exiting) by default; leaving the panel should be
-# one key like every other cz tool.
 bind -f common q quit
 RC
 }
 
-# now — one line for whoever is showing the menu. Echoes nothing when cmus is
-# not running, so the caller can decide.
+seed_library() {
+    [ -d "$LIB" ] && return 0
+    mkdir -p "$LIB" 2>/dev/null || return 1
+    printf '%s\n' \
+        'Drop audio files here (~/Music) and they appear in the player list.' \
+        'Supported: mp3, flac, ogg/opus, aac/m4a, wav, mpc, wavpack, modplug.' \
+        > "$LIB/README.txt" 2>/dev/null || true
+}
+
+# Status is a raw command: plain `cmus-remote status` treats "status" as a file
+# to add. Measured on the device.
 cmd_now() {
     command -v "$REMOTE" >/dev/null 2>&1 || return 1
-    local status
-    status=$("$REMOTE" status 2>/dev/null) || return 1
-    [ -n "$status" ] || return 1
-    # The status goes in as argv, not on stdin: stdin is where this heredoc
-    # script comes from, and a pipe into `python3 -` is discarded by the
-    # heredoc redirect.
+    # One call, captured. Calling the remote twice (once for the pipeline, once
+    # for the parser's argument) let a missing binary write "command not found"
+    # to the panel after the guard had already passed.
+    local raw
+    raw=$("$REMOTE" -C status 2>/dev/null) || return 1
+    [ -n "$raw" ] || return 1
     "$PY" -I -c '
 import sys
 
-ARTIST = ""
-TITLE = ""
-FILE = ""
 STATE = ""
+FILE = ""
+TAGS = {}
 POS = ""
 LEN = ""
 
 for line in sys.argv[1].splitlines():
-    key, _, value = line.strip().partition(" ")
+    if line.startswith("set "):
+        continue
+    key, _, value = line.partition(" ")
     if key == "status":
         STATE = value
-    elif key == "artist":
-        ARTIST = value
-    elif key == "title":
-        TITLE = value
     elif key == "file":
         FILE = value
-    elif key == "position":
-        POS = value
     elif key == "duration":
         LEN = value
+    elif key == "position":
+        POS = value
+    elif key == "tag":
+        k, _, v = value.partition(" ")
+        TAGS[k] = v
 
-if STATE in ("stopped", ""):
+if STATE in ("stopped", "") or not FILE:
     raise SystemExit(1)
 
-name = TITLE or (FILE.rsplit("/", 1)[-1] if FILE else "")
-if ARTIST and name:
-    name = "%s - %s" % (ARTIST, name)
-if not name:
-    name = "(unknown track)"
+name = TAGS.get("title") or FILE.rsplit("/", 1)[-1]
+if TAGS.get("artist"):
+    name = "%s - %s" % (TAGS["artist"], name)
 
-def clock(seconds):
+def clock(sec):
     try:
-        total = int(seconds)
+        n = int(sec)
     except (TypeError, ValueError):
         return ""
-    return "%d:%02d" % (total // 60, total % 60)
+    return "%d:%02d" % (n // 60, n % 60)
 
 timing = ""
 if POS and LEN:
     timing = " %s/%s" % (clock(POS), clock(LEN))
+print(("%s %s%s" % (">" if STATE == "playing" else "||", name, timing))[:51])
+' "$raw"
+}
 
-marker = {"playing": ">", "paused": "||"}.get(STATE, "-")
-# The panel is 53 columns; the caller truncates again, this keeps it honest.
-line = "%s %s%s" % (marker, name, timing)
-print(line[:51])
-' "$status"
+cmd_volume() {
+    local level="${1:-}"
+    if [ -z "$level" ]; then
+        "$REMOTE" -C status 2>/dev/null | sed -n 's/^set vol_left /volume /p' | head -1
+        return 0
+    fi
+    "$REMOTE" -C "vol $level%" >/dev/null 2>&1
 }
 
 case "${1:-}" in
   now)
     cmd_now
     ;;
-  play|pause|toggle) "$REMOTE" -u >/dev/null 2>&1 ;;
-  next)              "$REMOTE" -n >/dev/null 2>&1 ;;
-  prev)              "$REMOTE" -r >/dev/null 2>&1 ;;
-  stop)              "$REMOTE" -s >/dev/null 2>&1 ;;
+  play|pause|toggle) "$REMOTE" -C "player-pause" >/dev/null 2>&1 ;;
+  next)              "$REMOTE" -C "player-next" >/dev/null 2>&1 ;;
+  prev)              "$REMOTE" -C "player-prev" >/dev/null 2>&1 ;;
+  stop)              "$REMOTE" -C "player-stop" >/dev/null 2>&1 ;;
+  volume)            shift; cmd_volume "${1:-}" ;;
   library)
     seed_library || { printf 'cannot create %s\npress any key' "$LIB"; read -r -n1 -s _; exit 1; }
     printf 'library: %s\npress any key' "$LIB"
@@ -161,15 +152,16 @@ case "${1:-}" in
     need_cmus
     seed_config
     seed_library || true
-    # cmus has no "open this folder on start" flag, and cmus-remote cannot be
-    # called before cmus is running, so the library is added from inside cmus:
-    # in the browser view (key 5, or view 5), select the folder and press
-    # "a" -> "add -l". cmus saves that library in its cache on quit, so it is
-    # only done once per folder. The seeded README says the same thing in place.
-    exec "$CMUS"
+    if [ ! -f "$PLAYER" ]; then
+        printf 'cz-music: missing player at %s\n' "$PLAYER" >&2
+        exit 1
+    fi
+    # cmus itself stays owned by the player: it starts it under a pty and talks
+    # to it over the socket, so nothing here pre-starts a second instance.
+    exec "$PY" -I "$PLAYER"
     ;;
   *)
-    echo 'usage: cz-music [now | play | next | prev | stop | library]'
+    echo 'usage: cz-music [now | play | next | prev | stop | volume N | library]'
     exit 1
     ;;
 esac
