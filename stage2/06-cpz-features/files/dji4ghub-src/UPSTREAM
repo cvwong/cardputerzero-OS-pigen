@@ -2,24 +2,32 @@ dj4ghub — vendored source provenance
 ====================================
 
 Upstream  https://github.com/cvwong/dj4ghub
-Commit    f0563bb6f6ef97d2903f2affc9b215b4f6e180b1
-Date      2026-12-31T22:38:08+08:00
-Version   2.11.2
+Commit    7a4cf7da1ae3511e318f38f22f2c44185ae24533
+Date      2026-12-31T23:41:19+08:00
+Version   2.11.3
 License   MIT, (c) 2026 cvwong — see LICENSE
 
 Files taken from that commit (sha256 of the files AS SHIPPED HERE):
 
-  dji4ghub.py  d541476c81a2b4bba703d1e7dda1ff79791e7329c18886d4c1ad597c8fa78d60  verbatim
+  dji4ghub.py  0fb61747cfaf2817aeaa679261daee4e8a83f85eb2d1fac0c349d771c76bf809  verbatim
   LICENSE      0dabdcd5266e4f19ff47489154ee93cbc07e2efc6db06cd8520cbb53d44e4d3f  verbatim
 
 Both files are upstream verbatim — nothing in this directory is locally modified,
 so a future bump is a plain copy plus a new pin. Verified at vendor time with
-`git show f0563bb:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
+`git show 7a4cf7d:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
 `grep -c 'LOCAL PATCH'` (zero).
 
 History of the pin
 
-  2.11.2  f0563bb verbatim, current. The SMS composer replaced input() - a
+  2.11.3  7a4cf7d verbatim, current. The SMS number prompt became a field too:
+          on the panel the 49-column input() prompt wrapped at 53 columns and
+          left the cursor at the top-right edge with no hint about which key
+          advances, which read as a stuck screen. read_multiline() gained a
+          multiline flag; with multiline=False it is a single-line field that
+          echoes keys and shows "ENTER=next Esc=cancel". The body keeps
+          ENTER=send / Ctrl+J=newline. Upstream suite: 169.
+
+  2.11.2  f0563bb verbatim. The SMS composer replaced input() - a
           single logical line the terminal wraps for display, so Backspace at
           a wrapped line's end redrew one visual row and looked unable to climb
           back up - with read_multiline(), a field that redraws its whole
