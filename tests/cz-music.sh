@@ -76,15 +76,25 @@ ck "library subcommand names the folder" "$WORK/Music" "$out"
 
 # Every `set` key must exist in cmus 2.12's option list. Hard-coded from the
 # man page so a typo is caught here rather than on the panel.
-KNOWN="output_plugin softvol continue repeat shuffle tree_width_percent colorscheme progress_bar"
+KNOWN="output_plugin softvol continue repeat shuffle tree_width_percent progress_bar"
 CONF_RC="$WORK/home/.config/cmus/rc"
 [ -f "$CONF_RC" ] && ok "rc is seeded on first run" || bad "rc was not seeded"
+# Every `set key=value` line must name a real option. This is not enough on its
+# own: 2.5 shipped `set colorscheme=cyan`, which names a real *command* but is
+# rejected by `set`, and cmus then aborts with "init_all: BUG". So a `colorscheme`
+# line must be the bare command form, and no `set colorscheme=` may appear.
 badopt=""
 while IFS=' =' read -r _ key _; do
     case " $KNOWN " in *" $key "*) ;; *) badopt="$badopt $key" ;; esac
 done < <(grep '^set ' "$CONF_RC")
-[ -z "$badopt" ] && ok "every seeded option is a real cmus 2.12 option" \
+[ -z "$badopt" ] && ok "every seeded option is a real cmus 2.12 set-able option" \
     || bad "seeded option(s) cmus does not know:$badopt"
+grep -q '^set colorscheme=' "$CONF_RC" \
+    && bad "rc uses 'set colorscheme=', which cmus rejects (init_all: BUG)" \
+    || ok "colorscheme is not passed through set"
+grep -q '^colorscheme cyan$' "$CONF_RC" \
+    && ok "colorscheme is the bare command form cmus accepts" \
+    || bad "no 'colorscheme cyan' command line in the rc"
 grep -q 'bind -f common q quit' "$CONF_RC" \
     && ok "q is bound to a plain quit (not the ask-first default)" \
     || bad "q is still the ask-before-exit binding"
@@ -93,6 +103,16 @@ grep -q 'bind -f common q quit' "$CONF_RC" \
 printf '# user edit\nset softvol=false\n' > "$CONF_RC"
 run
 ck "the user's rc is preserved" "user edit" "$(cat "$CONF_RC")"
+
+# An rc written by 2.5 carries the broken line; the next start repairs it and
+# leaves everything else alone.
+printf '# keep me\nset softvol=false\nset colorscheme=cyan\n' > "$CONF_RC"
+run
+grep -q '^colorscheme cyan$' "$CONF_RC" \
+    && ok "a 2.5 rc is repaired: colorscheme becomes the bare command" \
+    || bad "the broken colorscheme line was not repaired"
+grep -q '# keep me' "$CONF_RC" && ok "the repair leaves other lines untouched" \
+    || bad "the repair clobbered the rest of the file"
 
 # ------------------------------------------------------------ now line -----
 status_set() { printf '%s\n' "$@" > "$WORK/status.txt"; }

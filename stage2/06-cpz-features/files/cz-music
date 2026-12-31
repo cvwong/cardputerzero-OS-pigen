@@ -53,9 +53,19 @@ seed_library() {
 #     artist/album tree needs the room more than the track list does;
 #   - continue/repeat/shuffle off, so playback starts predictably;
 #   - the cyan theme, matching the launcher's cyan accents.
+repair_config() {
+    # 2.5 shipped `set colorscheme=cyan`, which cmus rejects: `colorscheme` is a
+    # command taking a space-separated argument, and `set` only accepts
+    # key=value options. cmus prints an error and then aborts with
+    # "init_all: BUG", so every start failed. Rewrite just that line.
+    [ -s "$CONF/rc" ] || return 0
+    grep -q '^set colorscheme=' "$CONF/rc" 2>/dev/null || return 0
+    sed -i 's|^set colorscheme=\(.*\)$|colorscheme \1|' "$CONF/rc" 2>/dev/null || return 0
+}
+
 seed_config() {
     mkdir -p "$CONF" 2>/dev/null || return 0
-    [ -s "$CONF/rc" ] && return 0
+    [ -s "$CONF/rc" ] && { repair_config; return 0; }
     cat > "$CONF/rc" <<'RC'
 # cz-music — seeded once by cz-music; edit freely, it is yours after this.
 set output_plugin=alsa
@@ -64,7 +74,7 @@ set continue=false
 set repeat=false
 set shuffle=false
 set tree_width_percent=40
-set colorscheme=cyan
+colorscheme cyan
 set progress_bar=line
 # q is "quit -i" (ask before exiting) by default; leaving the panel should be
 # one key like every other cz tool.
