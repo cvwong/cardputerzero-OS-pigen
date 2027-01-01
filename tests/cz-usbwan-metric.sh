@@ -151,12 +151,12 @@ print("WIFI:", ns["wifi_address"]())
 # Force the bound opener to exist regardless of the host's own interfaces, so
 # this asserts the binding path rather than the machine's NIC names.
 ns["_OPENER"] = ns["opener_for"]("127.0.0.1")
-items = ns["parse_feed"](ns["fetch"]("http://127.0.0.1:%s/feed.xml" % port), "u")
+items = ns["parse_feed"](ns["fetch"]("http://127.0.0.1:%s/feed.xml" % port), "u")[0]
 print("BOUND_FETCH_ITEMS:", len(items))
 # And with no address at all it must still fetch (no WiFi is not a hard failure
 # for the fetch layer; the reader still works on a wired-only host).
 ns["_OPENER"] = None
-items = ns["parse_feed"](ns["fetch"]("http://127.0.0.1:%s/feed.xml" % port), "u")
+items = ns["parse_feed"](ns["fetch"]("http://127.0.0.1:%s/feed.xml" % port), "u")[0]
 print("UNBOUND_FETCH_ITEMS:", len(items))
 PY
 )

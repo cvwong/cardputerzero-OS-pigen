@@ -208,7 +208,11 @@ def text_of(element, *names):
 
 
 def parse_feed(data, feed_url):
-    """[{'id','title','link','date','summary','feed_title'}] from RSS/Atom."""
+    """(items, feed_title) from RSS/Atom.
+
+    The two are returned together because a feed with no items still carries
+    the publication's name, and the caller needs it either way.
+    """
     root = ET.fromstring(data)
     # The channel/feed element carries the publication's own name. Storing it
     # lets the list say "LWN.net" instead of a URL, which is what makes a feed
@@ -250,7 +254,10 @@ def parse_feed(data, feed_url):
                       "summary": strip_html(summary), "feed": feed_url,
                       "feed_title": html.unescape(feed_title),
                       "day": day_of(date)})
-    return items
+    # An empty feed has no item to carry the name, so the title would be lost
+    # and the Sources screen would show the bare host for ever. A title-only
+    # container is therefore reported separately.
+    return items, html.unescape(feed_title)
 
 
 TAG_RE = None
@@ -302,6 +309,107 @@ def load_feeds():
                 if line.strip() and not line.strip().startswith("#")]
 
 
+def save_feeds(feeds):
+    """Rewrite the subscription file atomically, keeping comments above.
+
+    The whole file is rewritten rather than a line deleted in place, so a
+    failure part-way cannot leave a half-written list: the temp file is
+    replaced only once every line is on disk. Comment lines the wrapper or a
+    user added are preserved, because dropping them would quietly undo an
+    edit made outside this app.
+    """
+    kept = []
+    if os.path.exists(URLS):
+        with open(URLS) as handle:
+            kept = [line for line in handle
+                    if line.strip() and line.strip().startswith("#")]
+    tmp = URLS + ".tmp"
+    with open(tmp, "w") as handle:
+        for line in kept:
+            handle.write(line if line.endswith("\n") else line + "\n")
+        for url in feeds:
+            handle.write(url + "\n")
+    os.replace(tmp, URLS)
+
+
+def discover_feed(url):
+    """Turn a pasted URL into a feed URL, resolving a homepage's <link>.
+
+    Split out of the `add` subcommand so the panel's Sources screen subscribes
+    through exactly the same rule the command line does - the subcommand used
+    to own this code, which is why there was no way to add a feed from the
+    device. The narrow <link> regex is picofeed's approach (see cz-feeds); it
+    runs over one bounded document at subscribe time, not in the draw loop.
+    """
+    import re
+    page = fetch(url, limit=200_000).decode("utf-8", "replace")
+    for tag in re.findall(r"<link[^>]{0,400}>", page, re.IGNORECASE):
+        if re.search(r'type\s*=\s*["\']application/(?:rss|atom)\+xml', tag, re.IGNORECASE):
+            href = re.search(r'href\s*=\s*["\']([^"\']+)["\']', tag, re.IGNORECASE)
+            if href:
+                return urllib.parse.urljoin(url, href.group(1))
+    return url
+
+
+def subscribe(state, target):
+    """Add a feed. Returns (url, error) - error is None on success.
+
+    A URL that already is a feed fails discovery (there are no <link> tags to
+    find) and is taken as-is, which is what makes pasting a feed URL directly
+    work. One fetch then seeds the cache and records the feed's title, so the
+    list names the publication immediately instead of showing a bare host.
+    """
+    feed = target
+    try:
+        feed = discover_feed(target)
+    except Exception:                                # noqa: BLE001 - direct feed URL still works
+        feed = target
+    if feed in load_feeds():
+        return feed, "already subscribed"
+    try:
+        data = fetch(feed)
+    except Exception as exc:                         # noqa: BLE001 - reported to the prompt
+        return feed, "%s" % exc
+    items, title = parse_feed(data, feed)
+    if not title:
+        # An HTML page parses as no feed at all: ElementTree may still build a
+        # tree from it, but there is no channel and no title. Refusing here is
+        # what stops a homepage with no <link> today from being subscribed as
+        # if it were a feed, which would add a dead row to the list.
+        return feed, "no RSS/Atom feed found"
+    save_feeds(load_feeds() + [feed])
+    meta = load_json(FEED_META, {})
+    meta[feed] = title
+    save_json(FEED_META, meta)
+    for item in items:
+        item["fetched"] = time.time()
+    state["items"] = sorted(state["items"] + items,
+                            key=lambda i: (i.get("day") or "", i.get("date") or ""),
+                            reverse=True)
+    save_json(CACHE, state["items"])
+    return feed, None
+
+
+def unsubscribe(state, feed):
+    """Drop a subscription and its articles from this device.
+
+    The cache must go too: the list is drawn from cached items, so removing
+    only the URL would leave the feed's stories on screen for ever with no
+    subscription behind them. Stars survive, because a starred item is stored
+    as a whole item in its own file and was kept deliberately.
+    """
+    save_feeds([url for url in load_feeds() if url != feed])
+    state["items"] = [item for item in state.get("items", [])
+                      if item.get("feed") != feed]
+    save_json(CACHE, state["items"])
+    meta = load_json(FEED_META, {})
+    if feed in meta:
+        del meta[feed]
+        save_json(FEED_META, meta)
+    state["selected"] = 0
+    state["offset"] = 0
+
+
 def load_json(path, default):
     try:
         with open(path) as handle:
@@ -332,11 +440,12 @@ def refresh(feeds):
     for url in feeds:
         try:
             data = fetch(url)
-            for item in parse_feed(data, url):
+            parsed, title = parse_feed(data, url)
+            if title:
+                meta[url] = title
+            for item in parsed:
                 item["fetched"] = time.time()
                 items.append(item)
-                if item.get("feed_title"):
-                    meta[url] = item["feed_title"]
         except Exception as exc:                     # noqa: BLE001 - reported, not swallowed
             errors.append((url, "%s" % exc))
     save_json(FEED_META, meta)
@@ -427,6 +536,78 @@ def host_of(url):
         return ""
 
 
+def feed_rows(state):
+    """[(url, title, unread)] for each subscription, in file order.
+
+    Unread is counted from the cache so the screen answers "which of my feeds
+    has something new" rather than just listing URLs; a feed whose items are
+    not cached yet shows 0, which is accurate until the next fetch.
+    """
+    rows = []
+    meta = load_json(FEED_META, {})
+    remaining = list(state.get("items", []))
+    for url in load_feeds():
+        unread = sum(1 for item in remaining
+                     if item.get("feed") == url and item["id"] not in state["read"])
+        rows.append((url, meta.get(url) or host_of(url) or url, unread))
+    return rows
+
+
+def draw_sources(scr, state):
+    rows, cols = scr.getmaxyx()
+    scr.erase()
+    feeds = feed_rows(state)
+    put(scr, 0, 1, "SOURCES", curses.A_BOLD)
+    status = "%d feed%s" % (len(feeds), "" if len(feeds) == 1 else "s")
+    put(scr, 0, cols - 1 - len(status), status, curses.A_BOLD)
+    put(scr, 1, 1, "─" * max(0, cols - 2), curses.A_DIM)
+
+    top, visible = 2, max(1, rows - 3)
+    sel = min(state.get("source_selected", 0), max(0, len(feeds) - 1))
+    offset = state.get("source_offset", 0)
+    if sel < offset:
+        offset = sel
+    elif sel >= offset + visible:
+        offset = sel - visible + 1
+    state["source_offset"] = max(0, min(offset, max(0, len(feeds) - visible)))
+    state["source_selected"] = sel
+
+    if not feeds:
+        put(scr, top, 1, "no subscriptions — press a to add one", curses.A_DIM)
+    count_w = 3
+    room = max(1, cols - 3 - count_w)
+    for index in range(state["source_offset"],
+                       min(len(feeds), state["source_offset"] + visible)):
+        url, title, unread = feeds[index]
+        row = top + index - state["source_offset"]
+        dot = "● " if unread else "  "
+        head = (dot + title)[:room].ljust(room)
+        tail = ("%d" % unread if unread else "").rjust(count_w)
+        text = head + tail
+        if index == sel:
+            put_line(scr, row, " " + text[:cols - 2], curses.A_REVERSE)
+        else:
+            put(scr, row, 1, head, curses.A_BOLD if unread else 0)
+            put(scr, row, 1 + room, tail, curses.A_DIM)
+
+    if state.get("prompt") == "url":
+        # Scrolled to the tail: a long feed URL is only useful if the part you
+        # just typed is what you can see.
+        typed = state.get("source_url", "")
+        tail = "add: " + typed + "_"
+        put_line(scr, rows - 1, tail[-(cols - 1):], curses.A_REVERSE)
+    elif state.get("confirm") == "remove":
+        feed = feeds[sel][1] if feeds else ""
+        put_line(scr, rows - 1,
+                 ("remove %s? ENTER yes ESC no" % feed)[:cols - 1], curses.A_REVERSE)
+    elif state.get("source_message"):
+        put_line(scr, rows - 1, state["source_message"][:cols - 1], curses.A_REVERSE)
+    else:
+        hints = "a=add d=remove 0=back"
+        put_line(scr, rows - 1, hints.center(cols - 1), curses.A_REVERSE)
+    scr.refresh()
+
+
 def draw_list(scr, state):
     rows, cols = scr.getmaxyx()
     scr.erase()
@@ -493,9 +674,9 @@ def draw_list(scr, state):
         prompt = "/" + state.get("query", "")
         put_line(scr, rows - 1, (prompt + "_")[:cols - 1], curses.A_REVERSE)
     else:
-        hints = "ENTER read · s star · F3 starred · / search · q quit"
+        hints = "ENTER read · s star · f feeds · / search · q quit"
         if len(hints) > cols - 1:
-            hints = "ENTER s star F3 / search q"
+            hints = "ENTER s star f feeds / q"
         put_line(scr, rows - 1, hints.center(cols - 1), curses.A_REVERSE)
     scr.refresh()
 
@@ -613,6 +794,87 @@ def mark_read(state, item):
         save_json(STATE, {"read": state["read"][-5000:]})
 
 
+def sources_key(scr, state, key):
+    """Handle one key on the Sources screen.
+
+    Split out of run() so the add/remove flow can be driven directly by the
+    tests: the screen's behaviour is here, not inside the loop that needs a
+    real terminal.
+    """
+    feeds = feed_rows(state)
+
+    if state.get("prompt") == "url":
+        # ENTER hands the URL to a blocking resolve; the footer says so before
+        # the fetch starts, because a dead host can hold the panel for the
+        # whole 15 s timeout.
+        if key in ("ESC", "CTRL_C"):
+            state["prompt"] = None
+            state["source_url"] = ""
+            state["source_message"] = "add cancelled"
+        elif key == "ENTER":
+            target = (state.get("source_url") or "").strip()
+            state["prompt"] = None
+            state["source_url"] = ""
+            if not target:
+                state["source_message"] = "no URL entered"
+                return
+            state["source_message"] = "resolving…"
+            if scr is not None:
+                # Paint the footer before the blocking fetch so the panel is
+                # not silent for the whole timeout. The tests pass None here.
+                draw_sources(scr, state)
+            if "://" not in target:
+                target = "https://" + target
+            feed, error = subscribe(state, target)
+            if error == "already subscribed":
+                state["source_message"] = "already subscribed"
+            elif error:
+                state["source_message"] = "failed: %s" % error
+            else:
+                state["source_message"] = "added %s" % (feed_rows(state)[-1][1]
+                                                        if feed_rows(state) else feed)
+        elif key == "BACKSPACE":
+            state["source_url"] = state.get("source_url", "")[:-1]
+        elif len(key) == 1 and key.isprintable():
+            state["source_url"] = state.get("source_url", "") + key
+        return
+
+    if state.get("confirm") == "remove":
+        if key == "ENTER" and feeds:
+            url = feeds[state.get("source_selected", 0)][0]
+            title = feeds[state.get("source_selected", 0)][1]
+            unsubscribe(state, url)
+            state["confirm"] = None
+            state["source_message"] = "removed %s" % title
+        elif key in ("ESC", "CTRL_C", "0"):
+            state["confirm"] = None
+            state["source_message"] = "kept"
+        return
+
+    if key in ("ESC", "0", "CTRL_C", "q", "Q"):
+        state["mode"] = "list"
+        state["source_message"] = ""
+        state["selected"] = 0
+        state["offset"] = 0
+        return
+    if key in ("j", "DOWN"):
+        state["source_selected"] = min(max(0, len(feeds) - 1),
+                                       state.get("source_selected", 0) + 1)
+        state["source_message"] = ""
+    elif key in ("k", "UP"):
+        state["source_selected"] = max(0, state.get("source_selected", 0) - 1)
+        state["source_message"] = ""
+    elif key in ("a", "A"):
+        state["prompt"] = "url"
+        state["source_url"] = ""
+        state["source_message"] = ""
+    elif key in ("d", "D"):
+        if feeds:
+            state["confirm"] = "remove"
+        else:
+            state["source_message"] = "nothing to remove"
+
+
 def run(scr, state):
     scr.keypad(True)
     for helper, arg in (("set_escdelay", 25), ("curs_set", 0)):
@@ -627,7 +889,9 @@ def run(scr, state):
         save_json(CACHE, state["items"])
 
     while True:
-        if state["mode"] == "list":
+        if state["mode"] == "sources":
+            draw_sources(scr, state)
+        elif state["mode"] == "list":
             draw_list(scr, state)
         else:
             draw_item(scr, state["open"], is_starred(state, state["open"]))
@@ -637,6 +901,14 @@ def run(scr, state):
         except KeyboardInterrupt:
             break
         if key is None or key == "RESIZE":
+            continue
+
+        # The Sources screen owns every key while it is open, so handling it
+        # here - before the prompt and item branches - keeps add/remove from
+        # leaking into the story list's bindings (d is unused there, but a is
+        # mark-all-read).
+        if state["mode"] == "sources":
+            sources_key(scr, state, key)
             continue
 
         # While the search prompt is open every key edits the query; the list
@@ -711,6 +983,13 @@ def run(scr, state):
             state["selected"] = 0
             state["offset"] = 0
             continue
+        if key in ("f", "F"):
+            state["mode"] = "sources"
+            state["source_selected"] = 0
+            state["source_offset"] = 0
+            state["source_message"] = ""
+            state["confirm"] = None
+            continue
         shown = visible_items(state)
         if key in ("j", "DOWN"):
             state["selected"] = min(max(0, len(shown) - 1), state["selected"] + 1)
@@ -721,8 +1000,12 @@ def run(scr, state):
         elif key == "PGUP":
             state["selected"] = max(0, state["selected"] - 10)
         elif key in ("r", "R"):
-            if feeds:
-                state["items"], state["errors"] = refresh(feeds)
+            # Read the file again rather than the list captured at startup: a
+            # subscription added on the Sources screen is in urls immediately,
+            # so r must fetch it without restarting the reader.
+            subs = load_feeds()
+            if subs:
+                state["items"], state["errors"] = refresh(subs)
                 save_json(CACHE, state["items"])
         elif key in ("a", "A"):
             for item in state["items"]:
@@ -762,31 +1045,27 @@ def main(argv):
             if len(argv) < 3:
                 print("usage: cz-news add <page-or-feed-url>", file=sys.stderr)
                 return 2
-            target = argv[2]
-            feed = target
-            try:
-                page = fetch(target, limit=200_000).decode("utf-8", "replace")
-                import re
-                declared = None
-                for tag in re.findall(r"<link[^>]{0,400}>", page, re.IGNORECASE):
-                    if re.search(r'type\s*=\s*["\']application/(?:rss|atom)\+xml', tag, re.IGNORECASE):
-                        href = re.search(r'href\s*=\s*["\']([^"\']+)["\']', tag, re.IGNORECASE)
-                        if href:
-                            declared = urllib.parse.urljoin(target, href.group(1))
-                            break
-                if declared:
-                    feed = declared
-            except Exception:                        # noqa: BLE001 - a direct feed URL still works
-                pass
-            existing = load_feeds()
-            if feed in existing:
+            state = {"items": load_json(CACHE, [])}
+            feed, error = subscribe(state, argv[2])
+            if error == "already subscribed":
                 print("already subscribed: %s" % feed)
                 return 0
-            with open(URLS, "a") as handle:
-                handle.write(feed + "\n")
+            if error:
+                print("cannot add %s  -  %s" % (feed, error), file=sys.stderr)
+                return 1
             print("added: %s" % feed)
             return 0
-        print("usage: cz-news [list | check | add <url>]", file=sys.stderr)
+        if command == "remove":
+            if len(argv) < 3:
+                print("usage: cz-news remove <feed-url>", file=sys.stderr)
+                return 2
+            if argv[2] not in load_feeds():
+                print("not subscribed: %s" % argv[2], file=sys.stderr)
+                return 1
+            unsubscribe({"items": load_json(CACHE, [])}, argv[2])
+            print("removed: %s" % argv[2])
+            return 0
+        print("usage: cz-news [list | check | add <url> | remove <url>]", file=sys.stderr)
         return 2
 
     if not sys.stdin.isatty() or not sys.stdout.isatty():
@@ -795,7 +1074,9 @@ def main(argv):
         return 1
     state = {"items": load_json(CACHE, []), "read": load_json(STATE, {}).get("read", []),
              "selected": 0, "offset": 0, "mode": "list", "errors": [],
-             "query": "", "prompt": None}
+             "query": "", "prompt": None, "starred": load_json(STARRED, []),
+             "source_selected": 0, "source_offset": 0, "source_url": "",
+             "source_message": "", "confirm": None}
     try:
         curses.wrapper(run, state)
     except KeyboardInterrupt:

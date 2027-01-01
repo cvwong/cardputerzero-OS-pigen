@@ -14,8 +14,13 @@
 #
 # Usage:  cz-news                 read
 #         cz-news add <url>       subscribe (a homepage is resolved to its feed)
+#         cz-news remove <url>    unsubscribe and drop its cached articles
 #         cz-news list            show subscriptions
 #         cz-news check           validate every subscription
+#
+# Subscribing and unsubscribing are also on the panel: f opens the Sources
+# screen (a to add, d to remove), backed by the same functions as the
+# subcommands above.
 set -u
 
 PY=${CZ_NEWS_PYTHON:-/usr/bin/python3}

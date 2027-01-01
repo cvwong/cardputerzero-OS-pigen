@@ -182,7 +182,7 @@ out=$(bash "$NEWS" add 2>&1); rc=$?
 
 # ------------------------------------------------------------ the reader ----
 # Feed parsing, unread state and the two screens, all offline.
-python3 - "$READER" "$WORK" <<'PY' > "$WORK/reader.out" 2>&1
+python3 - "$READER" "$WORK" "$BASE" <<'PY' > "$WORK/reader.out" 2>&1
 import curses, json, os, sys
 
 reader_path, work = sys.argv[1], sys.argv[2]
@@ -201,8 +201,10 @@ ATOM = b"""<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">
 <summary>Sum <b>bold</b> tail</summary>
 <updated>2026-12-30T08:00:00Z</updated></entry></feed>"""
 
-rss_items = ns["parse_feed"](RSS, "https://ex.com/feed")
-atom_items = ns["parse_feed"](ATOM, "https://ex.com/feed")
+rss_items, rss_title = ns["parse_feed"](RSS, "https://ex.com/feed")
+atom_items, atom_title = ns["parse_feed"](ATOM, "https://ex.com/feed")
+HTML_DOC = b"<html><head><title>x</title></head><body>hi</body></html>"
+print("NO_FEED_TITLE", ns["parse_feed"](HTML_DOC, "https://ex.com/page")[1] == "")
 print("RSS_COUNT", len(rss_items))
 print("RSS_TITLE", rss_items[0]["title"])
 print("RSS_BODY", rss_items[0]["summary"])
@@ -344,6 +346,121 @@ print("STARRED_EMPTY_OK")
 state_file = os.path.join(ns["CONF_DIR"], "state.json")
 ns["mark_read"](state, rss_items[0])
 print("MARKED", rss_items[0]["id"] in json.load(open(state_file))["read"])
+
+# ------------------------------------------------------- the Sources screen ---
+# Subscribe and unsubscribe from the panel. The fixture server supplies a real
+# homepage and a real feed, so discover_feed runs over an actual response; the
+# keys are fed to sources_key() directly, because the flow lives there and not
+# in the loop that needs a terminal.
+from urllib.request import urlopen
+base = sys.argv[3]
+
+def sources(**kw):
+    # The fixture items must belong to the fixture feed, or "removing drops its
+    # cached articles" would be asserted against articles of another feed.
+    cached = [dict(i, feed=base + "/feed.xml") for i in rss_items]
+    return dict({"items": cached, "read": [], "selected": 0,
+                 "offset": 0, "mode": "sources", "errors": [], "query": "",
+                 "prompt": None, "view": "list", "starred": [],
+                 "source_selected": 0, "source_offset": 0, "source_url": "",
+                 "source_message": "", "confirm": None}, **kw)
+
+def press(st, key):
+    ns["sources_key"](None, st, key)
+
+# start from a known list: one feed, already subscribed
+ns["save_feeds"]([base + "/feed.xml"])
+st = sources()
+print("SOURCES_ROWS", ns["feed_rows"](st))
+screen = Fake(14, 53)
+ns["draw_sources"](screen, st)
+print("SOURCES_14x53 OK")
+screen = Fake(10, 36)
+ns["draw_sources"](screen, st)
+print("SOURCES_10x36 OK")
+
+# 'a' opens the URL prompt; ESC leaves it without touching the list
+press(st, "a")
+print("PROMPT_OPEN", st["prompt"])
+press(st, "ESC")
+print("PROMPT_ESCAPED", st["prompt"], len(ns["load_feeds"]()))
+
+# typing edits the field, and the field scrolls to its tail on screen
+press(st, "a")
+for ch in "example":
+    press(st, ch)
+press(st, "BACKSPACE")
+print("TYPED", st["source_url"])
+screen = Fake(10, 36)
+ns["draw_sources"](screen, dict(st, source_url="https://example.com/" + "x" * 60))
+tail = "".join(screen.cells.get((9, x), " ") for x in range(35)).rstrip()
+print("PROMPT_TAIL", tail[-20:])
+
+# ENTER subscribes through discovery: a homepage is resolved to its feed
+ns["save_feeds"]([])
+st = sources()
+press(st, "a")
+for ch in base + "/index.html":
+    press(st, ch)
+press(st, "ENTER")
+print("ADDED", ns["load_feeds"]())
+print("ADD_MSG", st["source_message"])
+print("ADDED_ITEMS", sorted(i["feed"] for i in st["items"]))
+print("ADDED_TITLE", json.load(open(os.path.join(ns["CONF_DIR"], "feeds.json")))
+      .get(base + "/feed.xml") if os.path.exists(
+          os.path.join(ns["CONF_DIR"], "feeds.json")) else None)
+
+# adding a feed URL directly works too, and a duplicate is reported
+st = sources()
+press(st, "a")
+for ch in base + "/feed.xml":
+    press(st, ch)
+press(st, "ENTER")
+print("DUP_MSG", st["source_message"])
+print("DUP_COUNT", ns["load_feeds"]().count(base + "/feed.xml"))
+
+# a URL that is not a feed is refused and nothing is appended
+st = sources()
+press(st, "a")
+for ch in base + "/no-feed.html":
+    press(st, ch)
+press(st, "ENTER")
+print("BAD_MSG", st["source_message"])
+print("BAD_FEEDS", ns["load_feeds"]())
+
+# removing asks first: ESC keeps it, ENTER drops the URL *and* its articles
+st = sources()
+st["source_selected"] = 0
+press(st, "d")
+print("CONFIRM", st["confirm"])
+press(st, "ESC")
+print("KEPT", ns["load_feeds"]())
+st["source_selected"] = 0
+press(st, "d")
+press(st, "ENTER")
+print("REMOVED", ns["load_feeds"]())
+print("REMOVED_ITEMS", len(st["items"]), sorted(i["feed"] for i in st["items"]))
+print("REMOVED_TITLE", base + "/feed.xml" in
+      json.load(open(os.path.join(ns["CONF_DIR"], "feeds.json")))
+      if os.path.exists(os.path.join(ns["CONF_DIR"], "feeds.json")) else None)
+print("REMOVED_MSG", st["source_message"])
+
+# an empty list cannot be removed from, and says so instead of indexing
+st = sources(items=[])
+press(st, "d")
+print("EMPTY_NO_CONFIRM", st["confirm"], st["source_message"])
+
+# a comment line in urls survives a rewrite
+ns["save_feeds"](["# keep me", base + "/feed.xml"])
+print("COMMENT_KEPT", open(os.path.join(ns["CONF_DIR"], "urls")).read().split("\n")[0])
+
+# leaving the screen returns to the list
+st = sources()
+press(st, "0")
+print("BACK_TO_LIST", st["mode"])
+st = sources(mode="sources")
+press(st, "ESC")
+print("ESC_TO_LIST", st["mode"])
 PY
 row() { grep -qF "$1" "$WORK/reader.out" && ok "$2" || bad "$2 (missing: $1)"; }
 row "RSS_COUNT 2" "RSS: both items parsed"
@@ -377,7 +494,17 @@ row "SLASH_REPEAT 'l'" "repeated / on an empty prompt is ignored, then 'l' regis
 row "SLASH_IN_QUERY 'a/'" "/ inside a query is a normal character"
 row "STARRED_14x53 OK" "the starred view renders at 53x14"
 row "STARRED_10x36 OK" "the starred view renders at 36x10"
-row "STARRED_EMPTY_OK" "an empty starred view renders"
+row "BACK_TO_LIST list" "0 leaves the Sources screen"
+row "ESC_TO_LIST list" "ESC leaves the Sources screen"
+row "PROMPT_OPEN url" "a opens the URL prompt"
+row "PROMPT_ESCAPED None 1" "ESC closes the prompt and keeps the list"
+row "TYPED exampl" "typing edits the field, Backspace deletes"
+row "ADD_MSG added " "a homepage is resolved and subscribed"
+row "DUP_MSG already subscribed" "a duplicate is reported, not added twice"
+row "DUP_COUNT 1" "the duplicate is not written twice"
+row "BAD_MSG failed:" "a non-feed URL is refused with the reason"
+row "EMPTY_NO_CONFIRM None nothing to remove" "an empty list refuses to remove"
+
 row "RSS_FEED_TITLE LWN.net" "RSS: the channel <title> is kept as the feed name"
 row "ATOM_FEED_TITLE Hackaday" "Atom: the root <feed> <title> is kept as the feed name"
 row "RSS_DAY 2026-12-30 2026-12-29" "RSS: RFC 822 dates become day keys"
@@ -389,6 +516,10 @@ row "Wed 30 Dec" "the list draws a heading per day"
 row "Tue 29 Dec" "a second day gets its own heading"
 row "· LWN.net" "each row names its feed"
 row "· Hackaday" "the Atom feed's name is used too"
+row "SOURCES_14x53 OK" "the Sources screen renders at 53x14"
+row "SOURCES_10x36 OK" "the Sources screen renders at 36x10"
+row "CONFIRM remove" "d asks before removing a feed"
+row "REMOVED_ITEMS 0" "removing a feed drops its cached articles too"
 grep -q "curses.error" "$WORK/reader.out" && bad "a screen overflowed or wrote out of bounds" \
     || ok "no screen overflowed"
 

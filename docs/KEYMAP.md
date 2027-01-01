@@ -307,13 +307,38 @@ per-feed error isolation come from picofeed
 | `F3` | Toggle the starred view — saved items only, searchable like the full list |
 | `r` | Reload every feed |
 | `a` | Mark everything read |
+| `f` | Open the Sources screen (add / remove subscriptions) |
 | `q` | Back (from an article) / quit (from the list) |
 | `ESC` | Clear an active search filter; with no filter, quit |
+
+#### Sources screen (`f`)
+
+One row per subscription: a `●` when it has unread articles, the feed's own
+name (from `feeds.json`), and its unread count. This is where a feed is added
+or removed on the device itself, rather than over SSH.
+
+| Key | Action |
+|-----|--------|
+| `j` / `k`, up / down | Move between subscriptions |
+| `a` | Add: type a homepage or a feed URL, ENTER to subscribe (the field scrolls as you type, Backspace edits it) |
+| `d` | Remove the selected feed — asks first; ENTER confirms, ESC keeps it |
+| `0` / `ESC` / `q` | Back to the story list |
+
+Adding resolves a homepage to the feed it declares, exactly as `cz-news add`
+does, and refuses a URL that is not a feed ("no RSS/Atom feed found") instead of
+appending a dead row. Removing deletes the URL from `urls` **and** the feed's
+articles from `cache.json`; without the cache prune the stories would stay on
+screen for ever with no subscription behind them. Starred items are kept,
+because they were saved deliberately. Comment lines in `urls` survive a rewrite.
+
+The add is a blocking fetch, so a dead host holds the panel for the request
+timeout (15 s). The footer shows "resolving…" first so the wait is visible.
 
 | Subcommand | Action |
 |------------|--------|
 | `cz-news` | Read |
 | `cz-news add <page-or-feed>` | Subscribe; a homepage is resolved to its feed |
+| `cz-news remove <feed-url>` | Unsubscribe and drop its cached articles |
 | `cz-news list` | Show subscriptions |
 | `cz-news check` | Validate every subscription |
 
