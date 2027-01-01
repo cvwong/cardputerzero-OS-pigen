@@ -382,6 +382,32 @@ def wrap(text, width):
     return lines
 
 
+def visible_items(state):
+    """Items matching the current query, in stored order.
+
+    Search matches the title, the feed name and the cached body, so
+    "lwn" finds that feed's stories and "kernel" finds them by content. Case
+    insensitive; a leading/trailing space is ignored. The query is a plain
+    substring: on a 53-column panel a query with syntax would be more to type
+    than to read.
+    """
+    items = state.get("items", [])
+    query = (state.get("query") or "").strip().lower()
+    if not query:
+        return items
+    matches = []
+    for item in items:
+        haystack = " ".join((
+            item.get("title", ""),
+            item.get("feed_title", ""),
+            host_of(item.get("feed", "")),
+            item.get("summary", ""),
+        )).lower()
+        if query in haystack:
+            matches.append(item)
+    return matches
+
+
 def _day_label(day):
     """'2026-12-30' -> 'Wed 30 Dec'. Falls back to the raw key."""
     try:
@@ -401,14 +427,21 @@ def host_of(url):
 def draw_list(scr, state):
     rows, cols = scr.getmaxyx()
     scr.erase()
+    items = visible_items(state)
+    query = (state.get("query") or "").strip()
     put(scr, 0, 1, "NEWS", curses.A_BOLD)
-    unread = sum(1 for item in state["items"] if item["id"] not in state["read"])
-    status = "%d unread / %d" % (unread, len(state["items"]))
-    put(scr, 0, cols - 1 - len(status), status, curses.A_BOLD)
+    if query:
+        # The query replaces the unread count: while filtering, "how many match"
+        # is the number the reader wants, and both cannot fit a 53-column row
+        # alongside the title.
+        put(scr, 0, cols - 1 - len("/" + query), "/" + query, curses.A_BOLD)
+    else:
+        unread = sum(1 for item in items if item["id"] not in state["read"])
+        status = "%d unread / %d" % (unread, len(items))
+        put(scr, 0, cols - 1 - len(status), status, curses.A_BOLD)
     put(scr, 1, 1, "─" * max(0, cols - 2), curses.A_DIM)
 
     top, visible = 2, max(1, rows - 3)
-    items = state["items"]
     sel = min(state["selected"], max(0, len(items) - 1))
     if sel < state["offset"]:
         state["offset"] = sel
@@ -417,8 +450,11 @@ def draw_list(scr, state):
     state["offset"] = max(0, min(state["offset"], max(0, len(items) - visible)))
 
     if not items:
-        put(scr, top, 1, "no articles yet — press r to fetch", curses.A_DIM)
-        if state.get("errors"):
+        if query:
+            put(scr, top, 1, "nothing matches /%s" % query[:cols - 18], curses.A_DIM)
+        else:
+            put(scr, top, 1, "no articles yet — press r to fetch", curses.A_DIM)
+        if state.get("errors") and not query:
             url, why = state["errors"][0]
             put(scr, top + 1, 1, "error: %s" % why, curses.A_DIM)
     # A heading whenever the day changes. Items are sorted by day, so one pass
@@ -444,10 +480,14 @@ def draw_list(scr, state):
             attr = curses.A_BOLD if item["id"] not in state["read"] else 0
             put(scr, top + row, 1, line[:cols - 2], attr)
         row += 1
-    hints = "ENTER read · j/k move · r reload · a all read · q quit"
-    if len(hints) > cols - 1:
-        hints = "ENTER read j/k r q"
-    put_line(scr, rows - 1, hints.center(cols - 1), curses.A_REVERSE)
+    if state.get("prompt") == "search":
+        prompt = "/" + state.get("query", "")
+        put_line(scr, rows - 1, (prompt + "_")[:cols - 1], curses.A_REVERSE)
+    else:
+        hints = "ENTER read · / search · j/k move · r reload · q quit"
+        if len(hints) > cols - 1:
+            hints = "ENTER read / search j/k r q"
+        put_line(scr, rows - 1, hints.center(cols - 1), curses.A_REVERSE)
     scr.refresh()
 
 
@@ -519,6 +559,30 @@ def run(scr, state):
         if key is None or key == "RESIZE":
             continue
 
+        # While the search prompt is open every key edits the query; the list
+        # behind it re-filters as you type, so the result is visible immediately.
+        if state.get("prompt") == "search":
+            if key in ("ESC", "CTRL_C"):
+                # ESC clears the query and leaves the full list: exiting the
+                # prompt with results still filtered would be a silent trap.
+                state["prompt"] = None
+                state["query"] = ""
+                state["selected"] = 0
+                state["offset"] = 0
+            elif key == "ENTER":
+                state["prompt"] = None
+                state["selected"] = 0
+                state["offset"] = 0
+            elif key == "BACKSPACE":
+                state["query"] = state["query"][:-1]
+                state["selected"] = 0
+                state["offset"] = 0
+            elif len(key) == 1 and key.isprintable():
+                state["query"] = state["query"] + key
+                state["selected"] = 0
+                state["offset"] = 0
+            continue
+
         if state["mode"] == "item":
             if key in ("q", "Q", "ESC"):
                 state["mode"] = "list"
@@ -526,17 +590,32 @@ def run(scr, state):
                 state["scroll"] = max(0, state.get("scroll", 0) - 1)
             continue
 
-        if key in ("q", "Q", "ESC", "CTRL_C"):
+        if key in ("q", "Q", "CTRL_C"):
             save_json(STATE, {"read": state["read"][-5000:]})
             break
+        if key == "ESC":
+            # ESC outside the prompt clears any active filter before quitting,
+            # so a filtered list can be escaped without leaving the reader.
+            if state.get("query"):
+                state["query"] = ""
+                state["selected"] = 0
+                state["offset"] = 0
+            else:
+                save_json(STATE, {"read": state["read"][-5000:]})
+                break
+            continue
+        if key == "/":
+            state["prompt"] = "search"
+            state["selected"] = 0
+            state["offset"] = 0
+            continue
+        shown = visible_items(state)
         if key in ("j", "DOWN"):
-            state["selected"] = min(max(0, len(state["items"]) - 1),
-                                    state["selected"] + 1)
+            state["selected"] = min(max(0, len(shown) - 1), state["selected"] + 1)
         elif key in ("k", "UP"):
             state["selected"] = max(0, state["selected"] - 1)
         elif key == "PGDN":
-            state["selected"] = min(max(0, len(state["items"]) - 1),
-                                    state["selected"] + 10)
+            state["selected"] = min(max(0, len(shown) - 1), state["selected"] + 10)
         elif key == "PGUP":
             state["selected"] = max(0, state["selected"] - 10)
         elif key in ("r", "R"):
@@ -549,8 +628,8 @@ def run(scr, state):
                     state["read"].append(item["id"])
             save_json(STATE, {"read": state["read"][-5000:]})
         elif key == "ENTER":
-            if state["items"]:
-                item = state["items"][state["selected"]]
+            if shown:
+                item = shown[state["selected"]]
                 mark_read(state, item)
                 state["open"] = item
                 state["mode"] = "item"
@@ -613,7 +692,8 @@ def main(argv):
               file=sys.stderr)
         return 1
     state = {"items": load_json(CACHE, []), "read": load_json(STATE, {}).get("read", []),
-             "selected": 0, "offset": 0, "mode": "list", "errors": []}
+             "selected": 0, "offset": 0, "mode": "list", "errors": [],
+             "query": "", "prompt": None}
     try:
         curses.wrapper(run, state)
     except KeyboardInterrupt:

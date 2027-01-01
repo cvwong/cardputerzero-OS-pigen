@@ -251,6 +251,39 @@ screen = Fake(14, 53)
 ns["draw_item"](screen, rss_items[0])
 print("ITEM_14x53 OK")
 
+# Search: a plain substring over title, feed name and body.
+search_items = [
+    {"id": "1", "title": "Kernel news", "feed_title": "LWN.net",
+     "feed": "https://lwn.net/f", "summary": "merge window"},
+    {"id": "2", "title": "A tiny soldering iron", "feed_title": "Hackaday",
+     "feed": "https://hackaday.com/f", "summary": "compact tool"},
+    {"id": "3", "title": "Rust 1.90", "feed_title": "LWN.net",
+     "feed": "https://lwn.net/f", "summary": "language release"},
+]
+
+def filtered(query):
+    return ns["visible_items"]({"items": search_items, "query": query,
+                                "read": []})
+
+print("SEARCH_NONE", len(filtered("")))
+print("SEARCH_FEED", [i["id"] for i in filtered("lwn")])
+print("SEARCH_TITLE", [i["id"] for i in filtered("kernel")])
+print("SEARCH_BODY", [i["id"] for i in filtered("merge window")])
+print("SEARCH_CASE", [i["id"] for i in filtered("LWN")])
+print("SEARCH_MISS", filtered("zzzz"))
+
+# And the filtered screen: query in the header, no overflow.
+filt_state = {"items": search_items, "read": [], "selected": 0, "offset": 0,
+              "mode": "list", "errors": [], "query": "lwn", "prompt": None}
+for rows, cols in ((14, 53), (10, 36)):
+    screen = Fake(rows, cols)
+    ns["draw_list"](screen, filt_state)
+    print("FILTERED_%dx%d OK" % (rows, cols))
+prompt_state = dict(filt_state, prompt="search", query="lw")
+screen = Fake(14, 53)
+ns["draw_list"](screen, prompt_state)
+print("PROMPT_14x53 OK")
+
 # Unread marking persists through the reader's own state file.
 state_file = os.path.join(ns["CONF_DIR"], "state.json")
 ns["mark_read"](state, rss_items[0])
@@ -266,6 +299,15 @@ row "LIST_14x53 OK" "list renders at 53x14 with no overflow"
 row "LIST_10x36 OK" "list renders at the 36x10 minimum"
 row "ITEM_14x53 OK" "reading pane renders at 53x14"
 row "MARKED True" "marking read persists to state.json"
+row "SEARCH_NONE 3" "an empty query shows every item"
+row "SEARCH_FEED ['1', '3']" "search matches the feed name"
+row "SEARCH_TITLE ['1']" "search matches the title"
+row "SEARCH_BODY ['1']" "search matches the cached body"
+row "SEARCH_CASE ['1', '3']" "search ignores case"
+row "SEARCH_MISS []" "a query matching nothing yields an empty list"
+row "FILTERED_14x53 OK" "the filtered list renders at 53x14"
+row "FILTERED_10x36 OK" "the filtered list renders at 36x10"
+row "PROMPT_14x53 OK" "the search prompt renders at 53x14"
 row "RSS_FEED_TITLE LWN.net" "RSS: the channel <title> is kept as the feed name"
 row "ATOM_FEED_TITLE Hackaday" "Atom: the root <feed> <title> is kept as the feed name"
 row "RSS_DAY 2026-12-30 2026-12-29" "RSS: RFC 822 dates become day keys"

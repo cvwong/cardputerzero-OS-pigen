@@ -248,6 +248,12 @@ dot (`●`), and a reading pane for the item you open. Unread state and an artic
 cache live in `~/.cz-news/`, so a restart paints instantly and items stay
 readable offline.
 
+`/` filters the list as you type, matching the title, the feed name and the
+cached body, case-insensitively. The query appears at the right of the header
+while active. ENTER leaves the filter in place so you can read the results;
+ESC clears it, and ESC with no filter quits. This is where `cz-news` takes the
+live-search idea from nom and feedr.
+
 The story list is grouped by day, with a heading per date ("Wed 30 Dec") and
 each row ending with the feed's own name ("· LWN.net"). Feed names are captured
 from the feed at fetch time (RSS `channel/title`, Atom root `feed/title`) and
@@ -266,9 +272,11 @@ per-feed error isolation come from picofeed
 | `j` / `k`, up / down | Move in the list |
 | `PGDN` / `PGUP` | Move ten items |
 | `ENTER` | Open the article (marks it read) |
+| `/` | Search: type to filter as you type; ENTER keeps the filter, ESC clears it |
 | `r` | Reload every feed |
 | `a` | Mark everything read |
-| `q` / `ESC` | Back (from an article) / quit (from the list) |
+| `q` | Back (from an article) / quit (from the list) |
+| `ESC` | Clear an active search filter; with no filter, quit |
 
 | Subcommand | Action |
 |------------|--------|
