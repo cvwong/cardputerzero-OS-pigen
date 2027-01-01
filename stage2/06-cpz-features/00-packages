@@ -5,6 +5,10 @@ ncurses-term
 newsboat
 rpicam-apps-core
 rpicam-apps-encoder
+# libjpeg62-turbo-dev: headers for cz-photos' decode step, built in 01-run.sh
+# while the toolchain is present. 07-trim purges it with the rest of the build
+# deps; the runtime libjpeg62-turbo stays, since rpicam-apps depends on it.
+libjpeg62-turbo-dev
 tmux
 v4l-utils
 # cage/foot/seatd are gone: the monitor is a plain console on tty2, so the

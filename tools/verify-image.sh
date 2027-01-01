@@ -289,6 +289,26 @@ if debugfs -R "stat usr/bin/camera_app" "$TMPDIR/root.ext4" 2>/dev/null \
 else
     pass "M5 CameraApp binary absent"
 fi
+# cz-photos: the gallery is built and installed the same way as cz-minicam, and
+# its absence would leave the Photos row in the Camera submenu dead.
+if grep -q '^Package: cz-photos$' "$TMPDIR/dpkg_status"; then
+    pass "cz-photos installed"
+else
+    fail "cz-photos NOT installed (the gallery package was not built/installed)"
+fi
+if debugfs -R "stat usr/local/bin/cz-photos" "$TMPDIR/root.ext4" 2>/dev/null \
+    | grep -q 'Type: regular'; then
+    pass "cz-photos binary present"
+else
+    fail "cz-photos binary MISSING at /usr/local/bin/cz-photos"
+fi
+# The header package is build-only: 07-trim purges the toolchain, and leaving
+# -dev on the image would cost ~1 MB for headers nothing links against.
+if grep -q '^Package: libjpeg62-turbo-dev$' "$TMPDIR/dpkg_status"; then
+    fail "libjpeg62-turbo-dev is still installed (build-only, 07-trim should purge it)"
+else
+    pass "libjpeg62-turbo-dev purged"
+fi
 set -e
 
 echo ""

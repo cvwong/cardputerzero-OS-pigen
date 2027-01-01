@@ -184,6 +184,33 @@ apt-get install -y /tmp/cz-minicam/build/cz-minicam_*_"$DEB_ARCH".deb
 cd /
 rm -rf /tmp/cz-minicam
 CHROOT
+# cz-photos shows the stills cz-minicam saves and deletes them on request. Built
+# the same way as cz-minicam above, and it needs libjpeg62-turbo-dev for the
+# headers only - 07-trim removes that with the rest of the toolchain, while the
+# runtime libjpeg62-turbo stays (rpicam-apps already depends on it).
+install -d "${ROOTFS_DIR}/tmp/cz-photos/tests"
+install -m 0644 files/cz-photos/cz-photos.cpp \
+               files/cz-photos/cz-photos-core.hpp \
+               files/cz-photos/Makefile \
+               "${ROOTFS_DIR}/tmp/cz-photos/"
+install -m 0644 files/cz-photos/tests/cz-photos-host.cpp \
+               "${ROOTFS_DIR}/tmp/cz-photos/tests/"
+install -m 0755 files/cz-photos/package-deb.sh "${ROOTFS_DIR}/tmp/cz-photos/"
+# cz-photos.cpp includes ../cz-minicam/cz-minicam-core.hpp for the font and
+# panel drawing, so the sibling include must exist in the chroot. The minicam
+# tree above was deleted after its own build, so reinstall just that header.
+install -D -m 0644 files/cz-minicam/cz-minicam-core.hpp \
+               "${ROOTFS_DIR}/tmp/cz-minicam/cz-minicam-core.hpp"
+on_chroot << 'CHROOT'
+cd /tmp/cz-photos
+make
+make test
+DEB_ARCH=$(dpkg --print-architecture)
+make deb ARCH="$DEB_ARCH"
+apt-get install -y /tmp/cz-photos/build/cz-photos_*_"$DEB_ARCH".deb
+cd /
+rm -rf /tmp/cz-photos
+CHROOT
 install -D -m 0755 files/cz-news          "${ROOTFS_DIR}/usr/local/bin/cz-news"
 install -D -m 0644 files/cz-news-src/reader.py "${ROOTFS_DIR}/usr/local/lib/cz-news/reader.py"
 install -D -m 0755 files/cz-feeds         "${ROOTFS_DIR}/usr/local/bin/cz-feeds"

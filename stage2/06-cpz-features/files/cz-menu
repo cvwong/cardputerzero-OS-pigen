@@ -164,6 +164,14 @@ m_notes() {
       "Recorder"     '!cz-record'
 }
 
+# Key 1 on the main screen; both menus must stay in step (see cz-menu-theme,
+# which carries the reasoning for the submenu and the gallery).
+m_camera() {
+    menu CAMERA main \
+      "Shoot"  'if cz-camera-present; then !cz-camera; else echo "No camera detected"; sleep 2; fi' \
+      "Photos" '!cz-photos'
+}
+
 m_system() {
     menu SYSTEM system \
       "Audio"         '!m_audio' \
@@ -221,7 +229,7 @@ while :; do
     echo ' 5 Calendar    0 Logout'
     read -r -n1 -s k
     case "$k" in
-      1) need cz-camera && cz-camera ;;
+      1) m_camera ;;
       2) need cz-music && cz-music ;;
       3) need newsboat && cz-news ;;
       4) m_notes ;;

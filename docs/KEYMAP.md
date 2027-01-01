@@ -9,7 +9,7 @@ names). The plain fallback `cz-menu` is documented at the bottom.
 
 | Key | Function | What runs |
 |-----|----------|-----------|
-| `1` | Camera | `cz-camera` → native `cz-minicam` (only when a camera is detected) |
+| `1` | Camera submenu | `1` Shoot (`cz-camera` → native `cz-minicam`, only when a camera is detected), `2` Photos (`cz-photos`) |
 | `2` | Music | `cz-music` — Browse / Recent / Playing views, resume, cmus engine |
 | `3` | News | `cz-news` (newsboat) — `add` / `check` / `list` subcommands |
 | `4` | Notes submenu | Pocket Notes (notes + todo), voice recorder |
@@ -385,6 +385,32 @@ handing out a URL nothing can reach.
 | `Alt+B` | Detach back to the launcher; the session survives and is reattached next time |
 | `Ctrl+B` | Standard tmux prefix (unchanged) for windows, panes, copy mode, etc. |
 
+## Photos (`cz-photos`)
+
+The gallery for the stills `cz-minicam` saves. Key `1` opens the **Camera**
+submenu; row `2` is Photos.
+
+`cz-photos` draws straight to the 320x170 panel the way `cz-minicam` does — no
+curses, no X — so it works on a console the camera already owned. One photo is
+shown at a time, letterboxed to keep its aspect ratio (a 1640x1232 still fills
+the height and leaves side bars), newest first.
+
+| Key | Action |
+|-----|--------|
+| `UP` / `k`, `DOWN` / `j` | Previous / next photo, wrapping at the ends |
+| `d` | Delete the current photo — asks first; `ENTER` confirms, `n` or `ESC` keeps it |
+| `ESC` | Quit back to the Camera submenu |
+
+Photos are read from `~/Pictures/czminicam/`, which is where `cz-minicam` writes
+them (`CZ_PHOTOS_DIR` overrides it for tests). Deleting removes the file; the
+folder itself is never removed, so the next shot still has somewhere to go.
+
+Decoding uses `libjpeg62-turbo` with DCT scaling: the decoder is asked for
+roughly panel-sized output, so a 1.6 MP JPEG never expands to a full 8 MB RGB
+buffer on this 512 MB board. A file that is not a readable JPEG shows
+`not a readable JPEG` in its own row instead of exiting the gallery — libjpeg's
+default error handler would otherwise `exit()` on the first corrupt file.
+
 ## Plain fallback (`cz-menu`)
 
 Same digit keys and submenus, including DJI 4G as the fifth Network entry,
@@ -394,7 +420,9 @@ with two differences:
   `4` Calculator, `5` IR, `6` Power.
 - No standby / screen blanking.
 
-Interactive tools opened from the launcher (camera, cmus, newsboat, Pocket
+Both menus carry the same Camera submenu (`1` Shoot, `2` Photos).
+
+Interactive tools opened from the launcher (camera, photos, cmus, newsboat, Pocket
 Notes, recorder, calculator, SSH, Net Recon, DJI 4G, Files) have their own
 in-app keys; this document covers the launcher and the system-wide keys only.
 Pocket Notes' in-app keys are in the `4` Notes section above.

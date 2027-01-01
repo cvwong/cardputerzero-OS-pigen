@@ -328,6 +328,19 @@ m_notes() {
       "Recorder"     '!cz-record'
 }
 
+# Key 1 opens a Camera submenu instead of launching the camera directly: the
+# stills it saves now have a viewer (cz-photos), and the main screen's ten
+# positions are full. Shooting is only one extra keypress, and the gallery sits
+# next to the thing that produces the photos.
+#
+# Shoot keeps the `!` prefix so it returns straight here - cz-minicam owns the
+# console and restores it on exit, so a "press any key" step would be redundant.
+m_camera() {
+    menu CAMERA main \
+      "Shoot"  'if cz-camera-present; then !cz-camera; else echo "No camera detected"; sleep 2; fi' \
+      "Photos" '!cz-photos'
+}
+
 m_system() {
     menu SYSTEM system \
       "Audio"         '!m_audio' \
@@ -403,7 +416,7 @@ while :; do
     else IFS= read -r -n1 -s k; rc=$?; fi
     if [ "$rc" -gt 128 ]; then do_standby; continue; fi
     case "$k" in
-      1) if cz-camera-present; then need cz-camera && cz-camera; else echo "No camera detected"; sleep 2; fi ;;
+      1) m_camera ;;
       2) need cz-music && cz-music ;;
       3) need newsboat && cz-news ;;
       4) m_notes ;;
