@@ -2,24 +2,37 @@ dj4ghub — vendored source provenance
 ====================================
 
 Upstream  https://github.com/cvwong/dj4ghub
-Commit    89259822afd15b57690182a3debcf0d326bf6b3c
-Date      2027-01-01T11:32:39+08:00
-Version   2.11.9
+Commit    a0a2269c1a065aa9cac8f4771f0a9325da7ec07e
+Date      2027-01-01T12:03:48+08:00
+Version   2.11.11
 License   MIT, (c) 2026 cvwong — see LICENSE
 
 Files taken from that commit (sha256 of the files AS SHIPPED HERE):
 
-  dji4ghub.py  76ab972816bd333aa287d3021fff05dcf68df132cb0626f1764152ccae8de27d  verbatim
+  dji4ghub.py  c1ff2517adbdf9735ba6e2c309a825e9e81622511577cac334d8b8239148b132  verbatim
   LICENSE      0dabdcd5266e4f19ff47489154ee93cbc07e2efc6db06cd8520cbb53d44e4d3f  verbatim
 
 Both files are upstream verbatim — nothing in this directory is locally modified,
 so a future bump is a plain copy plus a new pin. Verified at vendor time with
-`git show 8925982:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
+`git show a0a2269:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
 `grep -c 'LOCAL PATCH'` (zero).
 
 History of the pin
 
-  2.11.9  8925982 verbatim, current. The SMS composer no longer draws a
+  2.11.11 a0a2269 verbatim, current. The card lays its keys out column-major -
+          1-4 down the left, 5-8 down the right - rather than pairing across
+          each row, so a reader scanning top to bottom sees 1,2,3,4 then
+          5,6,7,8. No key changed meaning. Upstream suite: 179.
+
+  2.11.10 72695dc verbatim. The message body was indented by the width
+          of the row above, and repeated F2 shifted each line further right:
+          the field holds raw mode for single-key reading, which turns off
+          OPOST/ONLCR, so a bare "\n" moved down without returning to column 1.
+          draw() writes CRLF throughout. Found with a terminal emulator (pyte)
+          rather than by stripping escapes, which is why earlier reports
+          looked unreproducible. Upstream suite: 178.
+
+  2.11.9  8925982 verbatim. The SMS composer no longer draws a
           "(N chars, N line(s))" counter - noise on a 14-row panel, and the
           line that displayed badly in the report. _terminal_width() now takes
           the smallest of os.get_terminal_size(), $COLUMNS and the fallback,
