@@ -153,6 +153,30 @@ HN=$(cat "${ROOTFS_DIR}/etc/hostname")
 sed -i '/^127\.0\.1\.1[[:space:]]/d' "${ROOTFS_DIR}/etc/hosts"
 printf '127.0.1.1\t%s\n' "$HN" >> "${ROOTFS_DIR}/etc/hosts"
 install -D -m 0755 files/cz-camera "${ROOTFS_DIR}/usr/local/bin/cz-camera"
+# cz-minicam is the native camera and the one cz-camera prefers. Build it here
+# while build-essential is still installed; stage2/07-trim removes the toolchain
+# from the finished image. Packaging through the make deb target keeps the
+# standalone .deb target in czero-camera-exp on the same install path.
+install -d "${ROOTFS_DIR}/tmp/cz-minicam"
+install -m 0644 files/cz-minicam/cz-minicam.cpp \
+               files/cz-minicam/cz-minicam-core.hpp \
+               files/cz-minicam/Makefile \
+               "${ROOTFS_DIR}/tmp/cz-minicam/"
+install -d "${ROOTFS_DIR}/tmp/cz-minicam/tests"
+install -m 0644 files/cz-minicam/tests/cz-minicam-host.cpp \
+               "${ROOTFS_DIR}/tmp/cz-minicam/tests/"
+install -m 0755 files/cz-minicam/package-deb.sh "${ROOTFS_DIR}/tmp/cz-minicam/"
+on_chroot << 'CHROOT'
+cd /tmp/cz-minicam
+make
+make test
+DEB_ARCH=$(dpkg --print-architecture)
+make deb ARCH="$DEB_ARCH"
+apt-get install -y /tmp/cz-minicam/build/cz-minicam_*_"$DEB_ARCH".deb
+cd /
+rm -rf /tmp/cz-minicam
+CHROOT
+# M5's CameraApp remains installed as the fallback for images without cz-minicam.
 install -D -m 0644 files/Camera_1.0.4_m5stack1_arm64.deb "${ROOTFS_DIR}/tmp/camera.deb"
 on_chroot << 'CHROOT'
 apt-get install -y /tmp/camera.deb

@@ -9,7 +9,7 @@ names). The plain fallback `cz-menu` is documented at the bottom.
 
 | Key | Function | What runs |
 |-----|----------|-----------|
-| `1` | Camera | `cz-camera` (only when a camera is detected) |
+| `1` | Camera | `cz-camera` → native `cz-minicam` when installed, else M5 CameraApp (only when a camera is detected) |
 | `2` | Music | `cz-music` — Browse / Recent / Playing views, resume, cmus engine |
 | `3` | News | `cz-news` (newsboat) — `add` / `check` / `list` subcommands |
 | `4` | Notes submenu | Pocket Notes (notes + todo), voice recorder |

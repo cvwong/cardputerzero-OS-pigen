@@ -160,6 +160,16 @@ while read -r key label; do
     esac
 done < <(printf '%s\n' "$main_s" | grep -v 'Battery:' | grep -oE '[0-9] [A-Z][A-Za-z]*' | sort -u)
 echo "each key's label matches the action it dispatches: $([ $pair = 0 ] && echo OK || echo FAIL)"
+# The Camera entry must route through cz-camera (which prefers cz-minicam) and
+# must not require the M5 CameraApp to be installed any more.
+cam=0
+for m in "$SRC" "$HERE/../stage2/06-cpz-features/files/cz-menu"; do
+    grep -q 'need cz-camera && cz-camera' "$m" \
+        || { cam=1; echo "  !! $(basename "$m"): Camera does not dispatch through cz-camera"; }
+    if grep -q 'need camera_app' "$m"; then
+        cam=1; echo "  !! $(basename "$m"): Camera still requires the M5 camera_app"; fi
+done
+echo "Camera no longer requires the M5 camera_app: $([ $cam = 0 ] && echo OK || echo FAIL)"
 # ask must confirm only on y/Y; anything else (incl. Enter) is No.
 printf 'y'  | ask "Q?" >/dev/null; r1=$?
 printf 'Y'  | ask "Q?" >/dev/null; r2=$?

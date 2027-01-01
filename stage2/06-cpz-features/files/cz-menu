@@ -221,7 +221,7 @@ while :; do
     echo ' 5 Calendar    0 Logout'
     read -r -n1 -s k
     case "$k" in
-      1) need camera_app && cz-camera ;;
+      1) need cz-camera && cz-camera ;;
       2) need cz-music && cz-music ;;
       3) need newsboat && cz-news ;;
       4) m_notes ;;

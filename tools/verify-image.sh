@@ -273,6 +273,11 @@ for pkg in "${REQUIRED_PACKAGES[@]}"; do
         fail "$pkg NOT installed, though a 00-packages file declares it"
     fi
 done
+if grep -q '^Package: cz-minicam$' "$TMPDIR/dpkg_status"; then
+    pass "cz-minicam installed"
+else
+    fail "cz-minicam NOT installed (temporary camera package was not built/installed)"
+fi
 set -e
 
 echo ""
