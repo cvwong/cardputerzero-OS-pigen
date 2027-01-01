@@ -248,6 +248,13 @@ dot (`●`), and a reading pane for the item you open. Unread state and an artic
 cache live in `~/.cz-news/`, so a restart paints instantly and items stay
 readable offline.
 
+The story list is grouped by day, with a heading per date ("Wed 30 Dec") and
+each row ending with the feed's own name ("· LWN.net"). Feed names are captured
+from the feed at fetch time (RSS `channel/title`, Atom root `feed/title`) and
+stored in `~/.cz-news/feeds.json`, so the list never shows a raw URL; the day
+grouping and the stored feed title come from dlo/PythonistaRSSReader as a
+reference (that project is an iOS app and cannot run here).
+
 The layout follows FeedScope (github.com/howardli/FeedScope) as a reference. It
 is not shipped: its Zhihu/X/Reddit sources need a resident Google Chrome tab and
 its UI is Textual, neither of which fits a 53x14 console. Feed autodiscovery and

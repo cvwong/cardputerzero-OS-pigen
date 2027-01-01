@@ -37,6 +37,7 @@ CONF_DIR = os.environ.get("CZ_NEWS_DIR") or os.path.expanduser("~/.cz-news")
 URLS = os.path.join(CONF_DIR, "urls")
 CACHE = os.path.join(CONF_DIR, "cache.json")
 STATE = os.path.join(CONF_DIR, "state.json")
+FEED_META = os.path.join(CONF_DIR, "feeds.json")
 TIMEOUT = 15
 UA = "cz-news/1.0 (CardputerZero)"
 MIN_COLS = 36
@@ -206,8 +207,28 @@ def text_of(element, *names):
 
 
 def parse_feed(data, feed_url):
-    """[{'id','title','link','date','summary'}] from RSS 2.0 or Atom."""
+    """[{'id','title','link','date','summary','feed_title'}] from RSS/Atom."""
     root = ET.fromstring(data)
+    # The channel/feed element carries the publication's own name. Storing it
+    # lets the list say "LWN.net" instead of a URL, which is what makes a feed
+    # list readable on a 53-column panel - the idea comes from
+    # dlo/PythonistaRSSReader, which records feed['feed']['title'] on subscribe.
+    feed_title = ""
+    # RSS nests the publication under <channel>; Atom's root element IS <feed>.
+    # Checking only root's children missed Atom entirely - the title sat one
+    # level up and every Atom feed showed no name.
+    containers = []
+    if root.tag.split("}")[-1] in ("channel", "feed"):
+        containers.append(root)
+    containers.extend(c for c in root
+                      if c.tag.split("}")[-1] in ("channel", "feed"))
+    for container in containers:
+        for node in container:
+            if node.tag.split("}")[-1] == "title":
+                feed_title = "".join(node.itertext()).strip()
+                break
+        if feed_title:
+            break
     items = []
     for item in root.iter():
         tag = item.tag.split("}")[-1]
@@ -225,7 +246,9 @@ def parse_feed(data, feed_url):
         ident = link or (feed_url + "#" + title)
         items.append({"id": ident, "title": html.unescape(title),
                       "link": link, "date": date,
-                      "summary": strip_html(summary), "feed": feed_url})
+                      "summary": strip_html(summary), "feed": feed_url,
+                      "feed_title": html.unescape(feed_title),
+                      "day": day_of(date)})
     return items
 
 
@@ -245,6 +268,29 @@ def strip_html(text):
     text = TAG_RE.sub(" ", text)
     text = html.unescape(text)
     return " ".join(text.split())
+
+
+def day_of(date_text):
+    """'YYYY-MM-DD' from a feed date, or '' when it cannot be read.
+
+    Feeds disagree on the format (RFC 822 for RSS, RFC 3339 for Atom), so this
+    takes the leading ISO date when it is there and otherwise looks for the
+    common 'DD Mon YYYY' shape. A date it cannot parse yields '' and the item
+    simply sorts under no heading.
+    """
+    raw = (date_text or "").strip()
+    if len(raw) >= 10 and raw[4] == "-" and raw[7] == "-" and raw[:4].isdigit():
+        return raw[:10]
+    # RFC 822: 'Wed, 30 Dec 2026 10:00:00 +0000'
+    months = {"jan": "01", "feb": "02", "mar": "03", "apr": "04", "may": "05",
+              "jun": "06", "jul": "07", "aug": "08", "sep": "09", "oct": "10",
+              "nov": "11", "dec": "12"}
+    parts = raw.replace(",", " ").split()
+    for i in range(len(parts) - 2):
+        day, month, year = parts[i], parts[i + 1].lower(), parts[i + 2]
+        if day.isdigit() and month[:3] in months and year[:4].isdigit():
+            return "%s-%s-%02d" % (year[:4], months[month[:3]], int(day))
+    return ""
 
 
 def load_feeds():
@@ -274,16 +320,26 @@ def save_json(path, payload):
 
 
 def refresh(feeds):
-    """Fetch every feed. Returns (items, errors) — one failure never stops others."""
+    """Fetch every feed. Returns (items, errors) — one failure never stops others.
+
+    Items are sorted newest day first, which is what makes the date headings in
+    the list meaningful: without the sort, headings would appear wherever a
+    feed happened to fall in the loop.
+    """
     items, errors = [], []
+    meta = load_json(FEED_META, {})
     for url in feeds:
         try:
             data = fetch(url)
             for item in parse_feed(data, url):
                 item["fetched"] = time.time()
                 items.append(item)
+                if item.get("feed_title"):
+                    meta[url] = item["feed_title"]
         except Exception as exc:                     # noqa: BLE001 - reported, not swallowed
             errors.append((url, "%s" % exc))
+    save_json(FEED_META, meta)
+    items.sort(key=lambda i: (i.get("day") or "", i.get("date") or ""), reverse=True)
     return items, errors
 
 
@@ -326,6 +382,15 @@ def wrap(text, width):
     return lines
 
 
+def _day_label(day):
+    """'2026-12-30' -> 'Wed 30 Dec'. Falls back to the raw key."""
+    try:
+        parsed = time.strptime(day, "%Y-%m-%d")
+        return time.strftime("%a %d %b", parsed)
+    except ValueError:
+        return day
+
+
 def host_of(url):
     try:
         return urllib.parse.urlparse(url).netloc
@@ -356,16 +421,29 @@ def draw_list(scr, state):
         if state.get("errors"):
             url, why = state["errors"][0]
             put(scr, top + 1, 1, "error: %s" % why, curses.A_DIM)
-    for row in range(min(visible, len(items) - state["offset"])):
-        index = state["offset"] + row
+    # A heading whenever the day changes. Items are sorted by day, so one pass
+    # is enough; the heading costs a row only where the date actually changes.
+    last_day = None
+    row = 0
+    for index in range(state["offset"], min(len(items), state["offset"] + visible)):
         item = items[index]
+        day = item.get("day") or ""
+        if day and day != last_day and row < visible:
+            heading = _day_label(day)
+            put(scr, top + row, 1, heading, curses.A_DIM)
+            row += 1
+            last_day = day
+        if row >= visible:
+            break
         dot = "●" if item["id"] not in state["read"] else " "
-        line = "%s %s" % (dot, item["title"])
+        feed = item.get("feed_title") or host_of(item["feed"])
+        line = "%s %s  · %s" % (dot, item["title"], feed) if feed else "%s %s" % (dot, item["title"])
         if index == sel:
             put_line(scr, top + row, " " + line[:cols - 2], curses.A_REVERSE)
         else:
             attr = curses.A_BOLD if item["id"] not in state["read"] else 0
             put(scr, top + row, 1, line[:cols - 2], attr)
+        row += 1
     hints = "ENTER read · j/k move · r reload · a all read · q quit"
     if len(hints) > cols - 1:
         hints = "ENTER read j/k r q"

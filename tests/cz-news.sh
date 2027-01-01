@@ -189,13 +189,17 @@ reader_path, work = sys.argv[1], sys.argv[2]
 ns = {"__name__": "czreader"}
 exec(compile(open(reader_path).read(), reader_path, "exec"), ns)
 
-RSS = b"""<?xml version="1.0"?><rss version="2.0"><channel>
+RSS = b"""<?xml version="1.0"?><rss version="2.0"><channel><title>LWN.net</title>
 <item><title>First &amp; best</title><link>https://ex.com/a</link>
-<description>&lt;p&gt;Hello &lt;b&gt;world&lt;/b&gt; text&lt;/p&gt;</description></item>
-<item><title>Second</title><link>https://ex.com/b</link></item></channel></rss>"""
+<description>&lt;p&gt;Hello &lt;b&gt;world&lt;/b&gt; text&lt;/p&gt;</description>
+<pubDate>Wed, 30 Dec 2026 10:00:00 +0000</pubDate></item>
+<item><title>Second</title><link>https://ex.com/b</link>
+<pubDate>Tue, 29 Dec 2026 09:00:00 +0000</pubDate></item></channel></rss>"""
 ATOM = b"""<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">
+<title>Hackaday</title>
 <entry><title>Atom one</title><link href="https://ex.com/c"/>
-<summary>Sum <b>bold</b> tail</summary></entry></feed>"""
+<summary>Sum <b>bold</b> tail</summary>
+<updated>2026-12-30T08:00:00Z</updated></entry></feed>"""
 
 rss_items = ns["parse_feed"](RSS, "https://ex.com/feed")
 atom_items = ns["parse_feed"](ATOM, "https://ex.com/feed")
@@ -204,6 +208,13 @@ print("RSS_TITLE", rss_items[0]["title"])
 print("RSS_BODY", rss_items[0]["summary"])
 print("RSS_LINK", rss_items[1]["link"])
 print("ATOM_BODY", atom_items[0]["summary"])
+print("RSS_FEED_TITLE", rss_items[0]["feed_title"])
+print("ATOM_FEED_TITLE", atom_items[0]["feed_title"])
+print("RSS_DAY", rss_items[0]["day"], rss_items[1]["day"])
+print("ATOM_DAY", atom_items[0]["day"])
+print("DAY_RFC822", ns["day_of"]("Wed, 30 Dec 2026 10:00:00 +0000"))
+print("DAY_ISO", ns["day_of"]("2026-12-30T08:00:00Z"))
+print("DAY_UNPARSEABLE", repr(ns["day_of"]("garbage")))
 
 class Fake:
     def __init__(self, rows, cols):
@@ -225,6 +236,17 @@ for rows, cols in ((14, 53), (10, 36)):
     screen = Fake(rows, cols)
     ns["draw_list"](screen, state)
     print("LIST_%dx%d OK" % (rows, cols))
+combined = sorted(rss_items + atom_items,
+                  key=lambda i: (i.get("day") or "", i.get("date") or ""),
+                  reverse=True)
+group_state = {"items": combined, "read": [], "selected": 0, "offset": 0,
+               "mode": "list", "errors": []}
+screen = Fake(14, 53)
+ns["draw_list"](screen, group_state)
+rendered = ["".join(screen.cells.get((y, x), " ") for x in range(53))
+            for y in range(14)]
+print("GROUPED_ROWS")
+print("\n".join(l.rstrip() for l in rendered if l.strip()))
 screen = Fake(14, 53)
 ns["draw_item"](screen, rss_items[0])
 print("ITEM_14x53 OK")
@@ -244,6 +266,17 @@ row "LIST_14x53 OK" "list renders at 53x14 with no overflow"
 row "LIST_10x36 OK" "list renders at the 36x10 minimum"
 row "ITEM_14x53 OK" "reading pane renders at 53x14"
 row "MARKED True" "marking read persists to state.json"
+row "RSS_FEED_TITLE LWN.net" "RSS: the channel <title> is kept as the feed name"
+row "ATOM_FEED_TITLE Hackaday" "Atom: the root <feed> <title> is kept as the feed name"
+row "RSS_DAY 2026-12-30 2026-12-29" "RSS: RFC 822 dates become day keys"
+row "ATOM_DAY 2026-12-30" "Atom: ISO dates become day keys"
+row "DAY_RFC822 2026-12-30" "day_of reads the RFC 822 form"
+row "DAY_ISO 2026-12-30" "day_of reads the ISO form"
+row "DAY_UNPARSEABLE ''" "an unreadable date yields no key rather than failing"
+row "Wed 30 Dec" "the list draws a heading per day"
+row "Tue 29 Dec" "a second day gets its own heading"
+row "· LWN.net" "each row names its feed"
+row "· Hackaday" "the Atom feed's name is used too"
 grep -q "curses.error" "$WORK/reader.out" && bad "a screen overflowed or wrote out of bounds" \
     || ok "no screen overflowed"
 
