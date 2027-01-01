@@ -301,6 +301,13 @@ print("STARRED_QUERY", [i["id"] for i in ns["visible_items"](
 saved = json.load(open(os.path.join(ns["CONF_DIR"], "starred.json")))
 print("STAR_PERSISTED", [e["id"] for e in saved])
 
+# Backspace must reach the prompt: the panel sends DEL 0x7f, xterm sends BS 0x08,
+# and curses may deliver KEY_BACKSPACE. Without a mapping all three fell through
+# the printable test and were dropped, so the query could be typed but not edited.
+print("BS_DEL", ns["normalize"]("\x7f"))
+print("BS_BS", ns["normalize"]("\x08"))
+print("BS_KEYCODE", ns["normalize"](curses.KEY_BACKSPACE))
+
 starred_screen = dict(star_state, view="starred")
 for rows, cols in ((14, 53), (10, 36)):
     screen = Fake(rows, cols)
@@ -341,6 +348,9 @@ row "STAR_OFF []" "starring again unstars it"
 row "STARRED_VIEW ['2']" "the starred view lists only saved items"
 row "STARRED_QUERY ['2']" "the starred list can be searched too"
 row "STAR_PERSISTED ['2']" "stars are persisted to starred.json"
+row "BS_DEL BACKSPACE" "the panel's DEL (0x7f) is Backspace"
+row "BS_BS BACKSPACE" "BS (0x08) is Backspace"
+row "BS_KEYCODE BACKSPACE" "curses KEY_BACKSPACE is Backspace"
 row "STARRED_14x53 OK" "the starred view renders at 53x14"
 row "STARRED_10x36 OK" "the starred view renders at 36x10"
 row "STARRED_EMPTY_OK" "an empty starred view renders"

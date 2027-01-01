@@ -302,7 +302,7 @@ per-feed error isolation come from picofeed
 | `j` / `k`, up / down | Move in the list |
 | `PGDN` / `PGUP` | Move ten items |
 | `ENTER` | Open the article (marks it read) |
-| `/` | Search: type to filter as you type; ENTER keeps the filter, ESC clears it |
+| `/` | Search: type to filter as you type, Backspace to edit it, ENTER keeps the filter, ESC clears it |
 | `s` | Star / unstar the selected item (also works in the reading pane) |
 | `F3` | Toggle the starred view — saved items only, searchable like the full list |
 | `r` | Reload every feed |

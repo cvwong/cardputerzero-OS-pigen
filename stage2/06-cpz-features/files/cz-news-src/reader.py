@@ -568,11 +568,19 @@ def normalize(key):
     if isinstance(key, int):
         return {curses.KEY_UP: "UP", curses.KEY_DOWN: "DOWN",
                 curses.KEY_PPAGE: "PGUP", curses.KEY_NPAGE: "PGDN",
+                curses.KEY_BACKSPACE: "BACKSPACE",
+                curses.KEY_DC: "DELETE",
                 curses.KEY_RESIZE: "RESIZE"}.get(key)
     if key == "\x1b":
         return "ESC"
     if key in ("\n", "\r"):
         return "ENTER"
+    if key in ("\x7f", "\x08"):
+        # The panel's Backspace/Delete key arrives as DEL (0x7f) on a console
+        # and as BS (0x08) from some terminals. Neither is printable, so without
+        # these two lines they fell through the prompt's isprintable() check and
+        # were silently dropped: the search query could be typed but not edited.
+        return "BACKSPACE"
     if key == "\x03":
         return "CTRL_C"
     return key
