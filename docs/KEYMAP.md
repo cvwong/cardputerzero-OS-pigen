@@ -248,6 +248,12 @@ dot (`●`), and a reading pane for the item you open. Unread state and an artic
 cache live in `~/.cz-news/`, so a restart paints instantly and items stay
 readable offline.
 
+`s` keeps an item in a starred list stored in `~/.cz-news/starred.json`. The
+star survives the feed's 30-item window, because the whole item is saved, not
+just its id; `F3` switches to that list and back, and `/` searches inside it.
+Starting an article's star is the natural moment to do it, so `s` works in the
+reading pane too.
+
 `/` filters the list as you type, matching the title, the feed name and the
 cached body, case-insensitively. The query appears at the right of the header
 while active. ENTER leaves the filter in place so you can read the results;
@@ -273,6 +279,8 @@ per-feed error isolation come from picofeed
 | `PGDN` / `PGUP` | Move ten items |
 | `ENTER` | Open the article (marks it read) |
 | `/` | Search: type to filter as you type; ENTER keeps the filter, ESC clears it |
+| `s` | Star / unstar the selected item (also works in the reading pane) |
+| `F3` | Toggle the starred view — saved items only, searchable like the full list |
 | `r` | Reload every feed |
 | `a` | Mark everything read |
 | `q` | Back (from an article) / quit (from the list) |

@@ -38,6 +38,7 @@ URLS = os.path.join(CONF_DIR, "urls")
 CACHE = os.path.join(CONF_DIR, "cache.json")
 STATE = os.path.join(CONF_DIR, "state.json")
 FEED_META = os.path.join(CONF_DIR, "feeds.json")
+STARRED = os.path.join(CONF_DIR, "starred.json")
 TIMEOUT = 15
 UA = "cz-news/1.0 (CardputerZero)"
 MIN_COLS = 36
@@ -385,13 +386,15 @@ def wrap(text, width):
 def visible_items(state):
     """Items matching the current query, in stored order.
 
-    Search matches the title, the feed name and the cached body, so
-    "lwn" finds that feed's stories and "kernel" finds them by content. Case
-    insensitive; a leading/trailing space is ignored. The query is a plain
-    substring: on a 53-column panel a query with syntax would be more to type
-    than to read.
+    Search matches the title, the feed name and the cached body, so "lwn"
+    finds that feed's stories and "kernel" finds them by content. Case
+    insensitive. In the starred view the same filtering applies to the saved
+    items, so a saved list can be searched too.
     """
-    items = state.get("items", [])
+    if state.get("view") == "starred":
+        items = list(state.get("starred", []))
+    else:
+        items = state.get("items", [])
     query = (state.get("query") or "").strip().lower()
     if not query:
         return items
@@ -435,6 +438,8 @@ def draw_list(scr, state):
         # is the number the reader wants, and both cannot fit a 53-column row
         # alongside the title.
         put(scr, 0, cols - 1 - len("/" + query), "/" + query, curses.A_BOLD)
+    elif state.get("view") == "starred":
+        put(scr, 0, cols - 1 - len("★ starred"), "★ starred", curses.A_BOLD)
     else:
         unread = sum(1 for item in items if item["id"] not in state["read"])
         status = "%d unread / %d" % (unread, len(items))
@@ -450,7 +455,9 @@ def draw_list(scr, state):
     state["offset"] = max(0, min(state["offset"], max(0, len(items) - visible)))
 
     if not items:
-        if query:
+        if state.get("view") == "starred" and not query:
+            put(scr, top, 1, "nothing starred yet — press s on an item", curses.A_DIM)
+        elif query:
             put(scr, top, 1, "nothing matches /%s" % query[:cols - 18], curses.A_DIM)
         else:
             put(scr, top, 1, "no articles yet — press r to fetch", curses.A_DIM)
@@ -472,8 +479,10 @@ def draw_list(scr, state):
         if row >= visible:
             break
         dot = "●" if item["id"] not in state["read"] else " "
+        star = "★" if is_starred(state, item) else " "
         feed = item.get("feed_title") or host_of(item["feed"])
-        line = "%s %s  · %s" % (dot, item["title"], feed) if feed else "%s %s" % (dot, item["title"])
+        prefix = "%s%s " % (dot, star)
+        line = "%s%s  · %s" % (prefix, item["title"], feed) if feed else "%s%s" % (prefix, item["title"])
         if index == sel:
             put_line(scr, top + row, " " + line[:cols - 2], curses.A_REVERSE)
         else:
@@ -484,17 +493,17 @@ def draw_list(scr, state):
         prompt = "/" + state.get("query", "")
         put_line(scr, rows - 1, (prompt + "_")[:cols - 1], curses.A_REVERSE)
     else:
-        hints = "ENTER read · / search · j/k move · r reload · q quit"
+        hints = "ENTER read · s star · F3 starred · / search · q quit"
         if len(hints) > cols - 1:
-            hints = "ENTER read / search j/k r q"
+            hints = "ENTER s star F3 / search q"
         put_line(scr, rows - 1, hints.center(cols - 1), curses.A_REVERSE)
     scr.refresh()
 
 
-def draw_item(scr, item):
+def draw_item(scr, item, starred=False):
     rows, cols = scr.getmaxyx()
     scr.erase()
-    put(scr, 0, 1, "NEWS", curses.A_BOLD)
+    put(scr, 0, 1, "NEWS" + (" ★" if starred else ""), curses.A_BOLD)
     put(scr, 0, max(0, cols - 1 - len(host_of(item["link"]) or "article")),
         host_of(item["link"]) or "article", curses.A_DIM)
     put(scr, 1, 1, "─" * max(0, cols - 2), curses.A_DIM)
@@ -505,11 +514,55 @@ def draw_item(scr, item):
         attr = curses.A_BOLD if row == 0 else 0
         put(scr, 2 + row, 1, line, attr)
     put_line(scr, rows - 1,
-             " BACK: q/ESC · j/k scroll ".center(cols - 1), curses.A_REVERSE)
+             " BACK: q/ESC · s star · j/k scroll ".center(cols - 1),
+             curses.A_REVERSE)
     scr.refresh()
 
 
 # ---------------------------------------------------------------- run loop ---
+
+def read_key(scr):
+    """Read one normalized key, assembling function-key sequences by hand.
+
+    curses.get_wch() returns a lone '\x1b' for a function key and swallows the
+    rest of the sequence, so F3 cannot be detected from its return value. Here
+    an ESC is followed by a short non-blocking read of the bytes curses left in
+    the input queue: '[[C' on the Linux console (F1=[[A, F2=[[B, F3=[[C) and
+    '[13~' on an xterm both name F3. A bare ESC, with nothing behind it, stays
+    ESC - which is what the search prompt and the quit path expect.
+    """
+    try:
+        key = scr.get_wch()
+    except curses.error:
+        return None
+    if not (isinstance(key, str) and key == "\x1b"):
+        return normalize(key)
+    follow = ""
+    try:
+        scr.nodelay(True)
+        # Two forms matter: '[[C' and '[13~'. Read at most four trailing bytes,
+        # stopping as soon as one of them is complete.
+        while len(follow) < 4:
+            try:
+                nxt = scr.get_wch()
+            except curses.error:
+                break
+            if not isinstance(nxt, str):
+                break
+            follow += nxt
+            # Stop as soon as the bytes read so far form one of the forms; the
+            # loop bound of four covers '[[C' and '[13~' both.
+            if follow in F3_SEQUENCES:
+                break
+    finally:
+        scr.nodelay(False)
+    if follow.startswith("[[C") or follow.startswith("[13~"):
+        return "F3"
+    return "ESC"
+
+
+F3_SEQUENCES = ("[[C", "[13~")
+
 
 def normalize(key):
     if isinstance(key, int):
@@ -523,6 +576,27 @@ def normalize(key):
     if key == "\x03":
         return "CTRL_C"
     return key
+
+
+def toggle_star(state, item):
+    """Star or unstar, returning the new state. Persists immediately.
+
+    The starred set stores whole items, not just ids: the point of starring is
+    to keep something readable after it falls off the feed's 30-item window,
+    which is also why the cache does not carry them (dlo/PythonistaRSSReader
+    stores feeds the same way, in its own table).
+    """
+    ids = [entry["id"] for entry in state["starred"]]
+    if item["id"] in ids:
+        state["starred"] = [e for e in state["starred"] if e["id"] != item["id"]]
+    else:
+        state["starred"] = state["starred"] + [item]
+    save_json(STARRED, state["starred"][-200:])
+    return state["starred"]
+
+
+def is_starred(state, item):
+    return any(entry["id"] == item["id"] for entry in state.get("starred", []))
 
 
 def mark_read(state, item):
@@ -548,12 +622,10 @@ def run(scr, state):
         if state["mode"] == "list":
             draw_list(scr, state)
         else:
-            draw_item(scr, state["open"])
+            draw_item(scr, state["open"], is_starred(state, state["open"]))
 
         try:
-            key = normalize(scr.get_wch())
-        except curses.error:
-            continue
+            key = read_key(scr)
         except KeyboardInterrupt:
             break
         if key is None or key == "RESIZE":
@@ -586,6 +658,10 @@ def run(scr, state):
         if state["mode"] == "item":
             if key in ("q", "Q", "ESC"):
                 state["mode"] = "list"
+            elif key == "s":
+                # Starring while reading is the natural moment: you have just
+                # decided the article is worth keeping.
+                toggle_star(state, state["open"])
             elif key in ("k", "UP"):
                 state["scroll"] = max(0, state.get("scroll", 0) - 1)
             continue
@@ -603,6 +679,17 @@ def run(scr, state):
             else:
                 save_json(STATE, {"read": state["read"][-5000:]})
                 break
+            continue
+        if key == "s":
+            shown_now = visible_items(state)
+            if shown_now:
+                toggle_star(state, shown_now[state["selected"]])
+            continue
+        if key == "F3":
+            state["view"] = "list" if state.get("view") == "starred" else "starred"
+            state["selected"] = 0
+            state["offset"] = 0
+            state["query"] = ""
             continue
         if key == "/":
             state["prompt"] = "search"
