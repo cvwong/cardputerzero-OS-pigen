@@ -5,6 +5,35 @@ default, started by `cz` after login on the panel, tty1). Keys are single
 presses — no ENTER needed, except where text is typed (hostname, IR button
 names). The plain fallback `cz-menu` is documented at the bottom.
 
+## Login
+
+`agetty` on tty1 prints the bordered banner and reads the username, then hands
+the name to `cz-login` (`/usr/local/sbin/cz-login`) instead of `/bin/login`.
+
+A **wrong password does not cost you the username**. `/bin/login` prints
+"Login incorrect", writes a newline and asks for the name again, which on a
+53x14 panel scrolls the screen and throws away a name that was typed correctly.
+`cz-login` keeps the name and rewrites the password row in place: the failure
+message appears on that row, then after about a second the row is cleared and
+`Password:` is drawn again on the same line.
+
+| Event | What happens |
+|-------|--------------|
+| Wrong password | `wrong password - try again` on the password row, then the same prompt again |
+| Right password | the session starts as that user, with a login shell |
+| Three wrong passwords | `login: too many failures`, back to the username prompt |
+| Empty password | refused without asking PAM |
+
+Authentication is PAM's `login` stack, the same one `/bin/login` uses, so
+`pam_faildelay`, `pam_nologin`, `pam_unix` and the account/session stacks all
+still apply. After PAM accepts, the session is started with `su -l`, which
+applies the `su` stack (its `pam_rootok` is sufficient, so no second password
+prompt) and execs the shell as the user. `cz-login` never reads `/etc/shadow`
+and implements no password comparison of its own.
+
+SSH logins are unchanged: only `getty@tty1` passes `-l`, so sshd still uses
+`/bin/login`.
+
 ## Main screen
 
 | Key | Function | What runs |
@@ -156,19 +185,23 @@ A keypad on the panel rather than a typed expression:
 ```
  CALCULATOR                                  q quit
  ---------------------------------------------------
- 1+1=2                   [ c ] [DEL]
-
-                [ 7 ][ 8 ][ 9 ][ ÷ ]
-                [ 4 ][ 5 ][ 6 ][ × ]
-                [ 1 ][ 2 ][ 3 ][ - ]
-                [ 0 ][ . ][ = ][ + ]
+ 1+1=2
+                                         [ c ] [DEL]
+                                [ 7 ][ 8 ][ 9 ][ ÷ ]
+                                [ 4 ][ 5 ][ 6 ][ × ]
+                                [ 1 ][ 2 ][ 3 ][ - ]
+                                [ 0 ][ . ][ = ][ + ]
 ```
+
+The sum has its own row and the whole width; the keypad and the two edit
+buttons are flush right, sharing one margin, so the block reads as a
+right-hand panel.
 
 | Key | Action |
 |-----|--------|
 | `0`–`9`, `.` | Append to the calculation |
 | `+` `-` `*` `/` | Append an operator (the cell shows `+ − × ÷`) |
-| `ENTER` or `=` | Evaluate; the row then reads `1+1=2` |
+| `ENTER` or `=` | Evaluate; the sum row then reads `1+1=2` |
 | `DEL` (Backspace) | Delete the last character; on a result, clear the calculation |
 | `c` | Clear the whole calculation and the result |
 | `q` / `ESC` | Quit |

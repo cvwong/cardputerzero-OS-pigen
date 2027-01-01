@@ -9,6 +9,10 @@ rpicam-apps-encoder
 # while the toolchain is present. 07-trim purges it with the rest of the build
 # deps; the runtime libjpeg62-turbo stays, since rpicam-apps depends on it.
 libjpeg62-turbo-dev
+# cz-login authenticates through PAM from Python, so the binding has to be in
+# the image. libpam0g and the pam_unix module already are (login and cron need
+# them); this is only the CPython glue.
+python3-pam
 tmux
 v4l-utils
 # cage/foot/seatd are gone: the monitor is a plain console on tty2, so the

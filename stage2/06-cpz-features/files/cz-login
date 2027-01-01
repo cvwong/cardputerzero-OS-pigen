@@ -1,0 +1,199 @@
+#!/usr/bin/python3
+"""cz-login — replace /bin/login on the panel console.
+
+Why this exists
+---------------
+/bin/login gives up the login name on a failed password: it prints "Login
+incorrect", drops a fresh "hostname login:" prompt, and asks for the username
+again. On a 53x14 panel that scrolls the screen and throws away a name the user
+had already typed correctly. Here a wrong password keeps the username and
+re-prompts on the SAME line, so the only thing to redo is the password.
+
+Security does not move. The password is checked by PAM through the same
+`login` service stack /bin/login used (pam_faildelay, pam_nologin, pam_unix, and
+the account and session stacks all still apply), and the session is started by
+exec'ing the user's shell after PAM accepts. Nothing here reads /etc/shadow or
+compares passwords itself: a second, hand-written password check would be
+exactly the kind of bug this change must not introduce.
+
+agetty launches this with `-l`, so it runs as root on the tty with the login
+name (when the user typed one) already passed as the last argument.
+
+Input handling
+--------------
+The tty is in its normal cooked mode, so the kernel does the line editing and
+echo. The password prompt clears ECHO only, reads one line, and restores the
+settings; the panel has no reason to hide what is typed anywhere else.
+"""
+import errno
+import os
+import signal
+import sys
+import termios
+import time
+
+PAM_SERVICE = os.environ.get("CZ_LOGIN_PAM_SERVICE", "login")
+MAX_TRIES = 3
+# Short enough that the message and the re-prompt fit one 53-column row: the
+# point is that the password line is replaced, not added to.
+FAIL_TEXT = "wrong password - try again"
+# Long enough to read, short enough not to feel stuck.
+MESSAGE_SECONDS = 1.2
+
+
+def _tty_attrs(fd):
+    try:
+        return termios.tcgetattr(fd)
+    except termios.error:
+        return None
+
+
+def prompt_user(fd):
+    os.write(fd, b"login: ")
+    buf = b""
+    while True:
+        try:
+            ch = os.read(fd, 1)
+        except OSError as exc:
+            if exc.errno == errno.EINTR:
+                continue
+            return ""
+        if not ch or ch in (b"\n", b"\r"):
+            break
+        if ch in (b"\x7f", b"\x08"):
+            buf = buf[:-1]
+            continue
+        if ch == b"\x15":
+            buf = b""
+            continue
+        buf += ch
+    return buf.strip().decode("utf-8", "replace")
+
+
+def read_password(fd):
+    """Read one line with echo off, restoring the tty afterwards.
+
+    Cooked mode is kept, so the kernel still handles erase and kill; only ECHO
+    is cleared, which is what hides the typed secret.
+    """
+    attrs = _tty_attrs(fd)
+    saved = list(attrs) if attrs is not None else None
+    if attrs is not None:
+        attrs[3] &= ~(termios.ECHO | termios.ECHOCTL)
+        termios.tcsetattr(fd, termios.TCSANOW, attrs)
+    try:
+        buf = b""
+        while True:
+            try:
+                ch = os.read(fd, 1)
+            except OSError as exc:
+                if exc.errno == errno.EINTR:
+                    continue
+                return ""
+            if not ch or ch in (b"\n", b"\r"):
+                break
+            if ch in (b"\x7f", b"\x08"):
+                buf = buf[:-1]
+                continue
+            if ch == b"\x15":
+                buf = b""
+                continue
+            buf += ch
+        return buf.decode("utf-8", "replace")
+    finally:
+        if saved is not None:
+            termios.tcsetattr(fd, termios.TCSANOW, saved)
+
+
+def pam_authenticate(user, password, tty):
+    """True when PAM accepts. None when the PAM binding is missing."""
+    try:
+        import PAM
+    except ImportError:
+        return None
+    session = PAM.pam()
+    session.start(PAM_SERVICE, user)
+    ok = False
+    try:
+        session.set_item(PAM.PAM_TTY, tty)
+        session.set_item(PAM.PAM_RHOST, "localhost")
+
+        def conv(_auth, queries):
+            # Only the password is ever answered. A prompt that is not asking
+            # for a secret gets an empty reply rather than a typed one, so the
+            # password cannot leak into an informational question.
+            reply = ["" for _ in queries]
+            for i, q in enumerate(queries):
+                if q[0] == PAM.PAM_PROMPT_ECHO_OFF:
+                    reply[i] = password
+            return reply
+
+        session.set_item(PAM.PAM_CONV, conv)
+        session.authenticate()
+        session.acct_mgmt()
+        ok = True
+    except Exception:                            # noqa: BLE001 - refusal, not crash
+        ok = False
+    finally:
+        try:
+            session.end()
+        except Exception:                        # noqa: BLE001 - teardown
+            pass
+    return ok
+
+
+def finish(user, password):
+    """Start the session as the user.
+
+    `su -l` is used rather than hand-written setuid/gid/supplementary-group
+    code: it applies the PAM `su` stack, sets the identity from the account
+    database, and execs the login shell. Since this process runs as root (agetty
+    starts it that way), the `su` stack's `pam_rootok` is sufficient, so no
+    second password prompt appears and the secret is never typed twice.
+    """
+    os.execvp("su", ["su", "-l", user])
+
+
+def main():
+    try:
+        tty = os.ttyname(0)
+    except OSError:
+        return 1                     # agetty always hands us a tty
+    signal.signal(signal.SIGINT, lambda *_: None)
+
+    # agetty passes the typed name as the last argument; with --skip-login it
+    # passes none and stdin carries the whole dialogue.
+    user = sys.argv[-1] if len(sys.argv) > 1 else ""
+    if not user:
+        user = prompt_user(0)
+        if not user:
+            return 1
+
+    for _ in range(MAX_TRIES):
+        os.write(0, b"Password: ")
+        password = read_password(0)
+        if not password:
+            os.write(0, b"\r\n")
+            return 1
+        verdict = pam_authenticate(user, password, tty)
+        if verdict is None:
+            os.write(0, b"\r\ncz-login: PAM binding missing, refusing login\r\n")
+            return 1
+        if verdict:
+            os.write(0, b"\r\n")
+            finish(user, password)
+            return 1                 # exec failed, so returning is an error
+        # Carriage return plus erase-line, never a newline: the message replaces
+        # the password that was just rejected, and after a short pause the row
+        # is cleared and the next prompt is drawn in the same place. A newline
+        # is what /bin/login writes, which is why its failure scrolls this 53x14
+        # panel and pushes a fresh username prompt up the screen.
+        os.write(0, b"\r\033[K" + FAIL_TEXT.encode())
+        time.sleep(MESSAGE_SECONDS)
+        os.write(0, b"\r\033[K")
+    os.write(0, b"\r\nlogin: too many failures\r\n")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

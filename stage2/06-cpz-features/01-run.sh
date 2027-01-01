@@ -44,6 +44,11 @@ fi
 # DHCP completes: getty starts ~17s before the lease arrives, and restarting it to
 # refresh the box clears the screen and discards a half-typed username.
 install -D -m 0755 files/cz-issue "${ROOTFS_DIR}/usr/local/sbin/cz-issue"
+# cz-login replaces /bin/login on tty1 only (getty@tty1's drop-in passes -l):
+# a wrong password keeps the username and re-prompts on the same line instead
+# of scrolling the panel and asking for the name again. Root-owned and 0755 --
+# it runs as root and handles passwords, so it must not be writable by the user.
+install -D -m 0755 files/cz-login "${ROOTFS_DIR}/usr/local/sbin/cz-login"
 install -D -m 0644 files/cz-motd.sh "${ROOTFS_DIR}/etc/profile.d/cz-motd.sh"
 install -D -m 0644 files/motd      "${ROOTFS_DIR}/etc/motd"
 # Cache hygiene: a rootfs left over from an earlier build still carries the
