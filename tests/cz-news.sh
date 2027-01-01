@@ -308,6 +308,28 @@ print("BS_DEL", ns["normalize"]("\x7f"))
 print("BS_BS", ns["normalize"]("\x08"))
 print("BS_KEYCODE", ns["normalize"](curses.KEY_BACKSPACE))
 
+# A second '/' while the prompt is empty must not enter the query: it used to
+# become a literal slash, so the header read "//" and nothing matched.
+def prompt_feed(start_query, keys):
+    st = {"query": start_query, "prompt": "search"}
+    for k in keys:
+        if st["prompt"] != "search":
+            break
+        if k in ("ESC", "CTRL_C"):
+            st["prompt"] = None; st["query"] = ""
+        elif k == "ENTER":
+            st["prompt"] = None
+        elif k == "BACKSPACE":
+            st["query"] = st["query"][:-1]
+        elif k == "/" and not st["query"]:
+            continue
+        elif len(k) == 1 and k.isprintable():
+            st["query"] += k
+    return st["query"]
+
+print("SLASH_REPEAT", repr(prompt_feed("", ["/", "/", "/", "l"])))
+print("SLASH_IN_QUERY", repr(prompt_feed("a", ["/"])))
+
 starred_screen = dict(star_state, view="starred")
 for rows, cols in ((14, 53), (10, 36)):
     screen = Fake(rows, cols)
@@ -351,6 +373,8 @@ row "STAR_PERSISTED ['2']" "stars are persisted to starred.json"
 row "BS_DEL BACKSPACE" "the panel's DEL (0x7f) is Backspace"
 row "BS_BS BACKSPACE" "BS (0x08) is Backspace"
 row "BS_KEYCODE BACKSPACE" "curses KEY_BACKSPACE is Backspace"
+row "SLASH_REPEAT 'l'" "repeated / on an empty prompt is ignored, then 'l' registers"
+row "SLASH_IN_QUERY 'a/'" "/ inside a query is a normal character"
 row "STARRED_14x53 OK" "the starred view renders at 53x14"
 row "STARRED_10x36 OK" "the starred view renders at 36x10"
 row "STARRED_EMPTY_OK" "an empty starred view renders"

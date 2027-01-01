@@ -657,6 +657,13 @@ def run(scr, state):
                 state["query"] = state["query"][:-1]
                 state["selected"] = 0
                 state["offset"] = 0
+            elif key == "/" and not state["query"]:
+                # A second '/' on an empty prompt is just the prompt being
+                # reopened, not a character: typing it inserted a literal slash
+                # into the query, so the header showed "//" and the filter
+                # matched nothing. Once a query exists, '/' is a normal
+                # character (paths and URLs are legitimate searches).
+                continue
             elif len(key) == 1 and key.isprintable():
                 state["query"] = state["query"] + key
                 state["selected"] = 0
