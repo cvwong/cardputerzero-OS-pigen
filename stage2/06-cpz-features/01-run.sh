@@ -153,7 +153,15 @@ HN=$(cat "${ROOTFS_DIR}/etc/hostname")
 sed -i '/^127\.0\.1\.1[[:space:]]/d' "${ROOTFS_DIR}/etc/hosts"
 printf '127.0.1.1\t%s\n' "$HN" >> "${ROOTFS_DIR}/etc/hosts"
 install -D -m 0755 files/cz-camera "${ROOTFS_DIR}/usr/local/bin/cz-camera"
-# cz-minicam is the native camera and the one cz-camera prefers. Build it here
+# Remove the M5 CameraApp from cached rootfses; fresh builds never install it.
+# The retired local deb was package "camera" with version 1.0.4-m5stack1.
+on_chroot << 'CHROOT'
+if dpkg-query -W -f='${Version}' camera 2>/dev/null | grep -q m5stack; then
+    apt-get purge -y camera
+fi
+rm -f /usr/bin/camera_app
+CHROOT
+# cz-minicam is the native camera and cz-camera launches it. Build it here
 # while build-essential is still installed; stage2/07-trim removes the toolchain
 # from the finished image. Packaging through the make deb target keeps the
 # standalone .deb target in czero-camera-exp on the same install path.
@@ -175,12 +183,6 @@ make deb ARCH="$DEB_ARCH"
 apt-get install -y /tmp/cz-minicam/build/cz-minicam_*_"$DEB_ARCH".deb
 cd /
 rm -rf /tmp/cz-minicam
-CHROOT
-# M5's CameraApp remains installed as the fallback for images without cz-minicam.
-install -D -m 0644 files/Camera_1.0.4_m5stack1_arm64.deb "${ROOTFS_DIR}/tmp/camera.deb"
-on_chroot << 'CHROOT'
-apt-get install -y /tmp/camera.deb
-rm -f /tmp/camera.deb
 CHROOT
 install -D -m 0755 files/cz-news          "${ROOTFS_DIR}/usr/local/bin/cz-news"
 install -D -m 0644 files/cz-news-src/reader.py "${ROOTFS_DIR}/usr/local/lib/cz-news/reader.py"

@@ -16,7 +16,7 @@ to everything. Full shortcut reference: [docs/KEYMAP.md](docs/KEYMAP.md).
 
 | Key | Function |
 |-----|----------|
-| 1 | Camera — native `cz-minicam` viewfinder/stills (`cz-camera` prefers it; M5's CameraApp remains the fallback) |
+| 1 | Camera — native `cz-minicam` viewfinder/stills via `cz-camera` |
 | 2 | Music — our own player (`cz-music`): Browse / Recent / Playing views, per-folder recent with resume, cmus as the audio engine |
 | 3 | News — our own RSS/Atom reader (`cz-news`), unread state and offline cache |
 

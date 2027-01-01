@@ -278,6 +278,17 @@ if grep -q '^Package: cz-minicam$' "$TMPDIR/dpkg_status"; then
 else
     fail "cz-minicam NOT installed (temporary camera package was not built/installed)"
 fi
+if grep -q '^Package: camera$' "$TMPDIR/dpkg_status"; then
+    fail "M5 CameraApp package (camera) is still installed"
+else
+    pass "M5 CameraApp package absent"
+fi
+if debugfs -R "stat usr/bin/camera_app" "$TMPDIR/root.ext4" 2>/dev/null \
+    | grep -q 'Type: regular'; then
+    fail "camera_app is still present (M5 CameraApp should be removed)"
+else
+    pass "M5 CameraApp binary absent"
+fi
 set -e
 
 echo ""
