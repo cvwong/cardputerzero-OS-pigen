@@ -10,7 +10,7 @@ names). The plain fallback `cz-menu` is documented at the bottom.
 | Key | Function | What runs |
 |-----|----------|-----------|
 | `1` | Camera | `cz-camera` (only when a camera is detected) |
-| `2` | Music | `cz-music` — cmus seeded for the panel, plus a now-playing line |
+| `2` | Music | `cz-music` — Browse / Recent / Playing views, resume, cmus engine |
 | `3` | News | `cz-news` (newsboat) — `add` / `check` / `list` subcommands |
 | `4` | Notes submenu | Pocket Notes (notes + todo), voice recorder |
 | `5` | Calendar | `cz-cal` opens immediately; leaving it lands in the Calendar submenu |
@@ -209,25 +209,49 @@ The current setting is marked `(current)` and moves immediately on selection.
 ### `2` Music
 
 Our own curses player, with cmus as the audio engine. The UI is
-`/usr/local/lib/cz-music/player.py`: a now-playing line with artist and title, a
-position bar, and a scrolling library list of everything under `~/Music`.
-Decoding stays with cmus because Debian's package already ships the input
-plugins this image needs; an mpv backend would add ~30 MB of ffmpeg libraries
-for the same formats.
+`/usr/local/lib/cz-music/player.py`. Decoding stays with cmus because Debian's
+package already ships the input plugins this image needs; an mpv backend would
+add ~30 MB of ffmpeg libraries for the same formats.
 
 The layout follows musikcube (github.com/clangen/musikcube) as a reference:
 list, now-playing row, transport line. musikcube itself is C++20 with a heavy
 dependency tree, and its "armv8" release is actually 32-bit armhf, so it is not
 shipped.
 
+**Three views**, switched with a carousel: **Browse** (the library list under
+`~/Music`), **Recent** and **Playing**. Press `V` for the carousel, `,` / `/` to
+move, `ENTER` to open, `BACKSPACE` to return. **Playback continues while the
+carousel is open.**
+
+**Recent** is a most-recently-used list with **one entry per directory** — playing
+another track in the same folder replaces that folder's entry rather than filling
+the list with siblings — capped at five. Each entry keeps a resume position, so
+`ENTER` on it continues where you left off. The seek is deferred until the
+requested file is actually loaded. Entries and positions persist to
+`~/.cz-music/recent.json`, written atomically and at most every 10 s while
+playing (immediately on a track change, backwards seek, pause or stop).
+
+Recent, resume and the carousel are a behaviour port of
+[bigbag/cardputer_adv_player](https://github.com/bigbag/cardputer_adv_player)
+(commit `672d897`). That project is ESP32 firmware for the Cardputer-ADV, so only
+its model is reimplemented here; its licence is **"MIT + NO CLAUDE" (MITNC-1.0),
+not plain MIT**, and travels whole in `cz-music-src/LICENSE` with the pin and the
+adaptations in `cz-music-src/UPSTREAM`.
+
 | Key | Action |
 |-----|--------|
-| `ENTER` | Play the selected file |
+| `V` | Open the view carousel (`,` / `/` move, `ENTER` open, `BACKSPACE` back) |
+| `BACKSPACE` | Back: close the carousel, then pop to the previous view |
+| `j` / `k`, `↑` / `↓` | Move the selection |
+| `ENTER` | Browse: play the selected file. Recent: play **and resume** |
+| `d` | Recent only: remove the selected entry |
 | `SPACE` | Pause / resume |
 | `n` / `p` | Next / previous |
 | `+` / `-` | Volume (software: the codec's Speaker mixer is only a switch) |
+| `[` / `]` | Playing only: seek back / forward 10 s |
 | `s` | Stop |
-| `r` | Rescan `~/Music` |
+| `r` | Browse only: rescan `~/Music` |
+| `PGUP` / `PGDN` | Browse only: jump 10 rows |
 | `q` / `ESC` | Quit |
 
 CLI surface for scripts and the menu:

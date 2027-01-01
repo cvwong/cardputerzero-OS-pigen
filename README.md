@@ -17,7 +17,7 @@ to everything. Full shortcut reference: [docs/KEYMAP.md](docs/KEYMAP.md).
 | Key | Function |
 |-----|----------|
 | 1 | Camera (`cz-camera`) |
-| 2 | Music — our own player (`cz-music`), with cmus as the audio engine |
+| 2 | Music — our own player (`cz-music`): Browse / Recent / Playing views, per-folder recent with resume, cmus as the audio engine |
 | 3 | News — our own RSS/Atom reader (`cz-news`), unread state and offline cache |
 
 The USB 4G dongle is kept off the default route: a NetworkManager dispatcher
@@ -108,3 +108,13 @@ framebuffer/Pillow version is deliberately not shipped — it would paint over
 fbcon and race the menu's key reads — so the terminal UI (v2.0.0) is used, the
 same console-only call made for `cz-recon`. The commit pin, blob hashes and
 reasoning are in `stage2/06-cpz-features/files/cz-pocket-src/UPSTREAM`.
+
+`cz-music`'s Recent list, resume and view carousel are a behaviour port of
+[bigbag/cardputer_adv_player](https://github.com/bigbag/cardputer_adv_player)
+(© 2026 Pavel Liashkov). That project is ESP32 firmware for the Cardputer-ADV, so
+only its model is reimplemented in Python — cmus stays the audio engine.
+**Its licence is "MIT + NO CLAUDE" (MITNC-1.0), not plain MIT**: it excludes
+Anthropic-operated systems, expressly allows independent users their own tools,
+and requires the notice and that exclusion to flow down into derivatives. The
+complete text ships in `stage2/06-cpz-features/files/cz-music-src/LICENSE`, with
+the pin and the adaptations in `cz-music-src/UPSTREAM`. Do not relabel it MIT.
