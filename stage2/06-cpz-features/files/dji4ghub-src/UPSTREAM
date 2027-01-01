@@ -2,24 +2,32 @@ dj4ghub — vendored source provenance
 ====================================
 
 Upstream  https://github.com/cvwong/dj4ghub
-Commit    38f3890e4ca018653cb05eed999f024f68107c2f
-Date      2027-01-01T11:02:34+08:00
-Version   2.11.8
+Commit    89259822afd15b57690182a3debcf0d326bf6b3c
+Date      2027-01-01T11:32:39+08:00
+Version   2.11.9
 License   MIT, (c) 2026 cvwong — see LICENSE
 
 Files taken from that commit (sha256 of the files AS SHIPPED HERE):
 
-  dji4ghub.py  16001a94b6efb150f6a7bb7307f6323fc4810eac73d05e898b2017dcfba32e99  verbatim
+  dji4ghub.py  76ab972816bd333aa287d3021fff05dcf68df132cb0626f1764152ccae8de27d  verbatim
   LICENSE      0dabdcd5266e4f19ff47489154ee93cbc07e2efc6db06cd8520cbb53d44e4d3f  verbatim
 
 Both files are upstream verbatim — nothing in this directory is locally modified,
 so a future bump is a plain copy plus a new pin. Verified at vendor time with
-`git show 38f3890:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
+`git show 8925982:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
 `grep -c 'LOCAL PATCH'` (zero).
 
 History of the pin
 
-  2.11.8  38f3890 verbatim, current. A single-line field drew the prompt on
+  2.11.9  8925982 verbatim, current. The SMS composer no longer draws a
+          "(N chars, N line(s))" counter - noise on a 14-row panel, and the
+          line that displayed badly in the report. _terminal_width() now takes
+          the smallest of os.get_terminal_size(), $COLUMNS and the fallback,
+          because a console can report a width it does not wrap at: the panel's
+          tty said 53 columns while the framebuffer grid was narrower. Upstream
+          suite: 177.
+
+  2.11.8  38f3890 verbatim. A single-line field drew the prompt on
           one row and the value below it, so the SMS phone number looked like a
           detached block mid-screen. draw() branches on the mode now: the
           single-line value shares the prompt's row, while the message body
