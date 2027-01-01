@@ -1,16 +1,38 @@
 #!/usr/bin/python3
-"""cz-calc — expression calculator for the panel console (System -> Calculator).
+"""cz-calc — keypad calculator for the panel console (System -> Calculator).
 
-Type an expression, press Enter, get the result; `ans` holds the last result.
-q / quit / exit (or Ctrl-D) leaves with status 100, the menus' "clean quit, no
-press-any-key" signal. An unexpected crash keeps its traceback and a non-100
-status so the menu's pause holds it on screen.
+On a console it draws a fixed ASCII keypad and reacts to single keypresses:
+
+    CALCULATOR                            q quit
+    -----------------------------------------------
+    1+1=2                            [ c ] [DEL]
+               [ 7 ][ 8 ][ 9 ][ ÷ ]
+               [ 4 ][ 5 ][ 6 ][ × ]
+               [ 1 ][ 2 ][ 3 ][ - ]
+               [ 0 ][ . ][ = ][ + ]
+
+`DEL` deletes one character, `c` clears the whole calculation, `=` finishes it.
+The keypad is drawn, not clicked: every cell names the key you press, so `/`
+types ÷ and `*` types ×.
+
+Only glyphs in the panel's 256-glyph console font (Lat15-Terminus 12x6) are
+used. ÷ and × are present; a box-drawing rule or a left arrow is NOT, and would
+render as an empty cell, so the rule is a plain '-' and the delete button says
+DEL.
+
+With no tty it falls back to a line REPL on the same evaluator, which is what
+the tests and a piped session use.
 
 Evaluation is an explicit AST walk, not eval(): only number literals, the
 arithmetic operators, parentheses and the name `ans` are accepted, so nothing
 typed here can call into Python.
+
+q / quit / exit (or Ctrl-D) leaves with status 100, the menus' "clean quit, no
+press-any-key" signal. An unexpected crash keeps its traceback and a non-100
+status so the menu's pause holds it on screen.
 """
 import ast
+import curses
 import math
 import sys
 
@@ -21,6 +43,27 @@ HINT = "type an expression, q to quit"
 # 53-column console can show; a normal calculator never needs exponents this
 # big, so refuse them outright.
 MAX_EXPONENT = 10000
+
+OPERATORS = "+-*/"
+# The keypad grid, in reading order. The four columns share one width so the
+# block is a rectangle, and the two edit buttons on the display row sit exactly
+# above the two right-hand columns: [c] over the ÷/×/... column pair is not what
+# a user expects, so the buttons are right-aligned to the grid's right edge and
+# the separator rule is as wide as the whole usable width.
+ROWS = (
+    ("7", "8", "9", "÷"),
+    ("4", "5", "6", "×"),
+    ("1", "2", "3", "-"),
+    ("0", ".", "=", "+"),
+)
+# One cell is "[ x ]" for a single-character label and "[x  ]" for a two-char
+# label; 5 columns covers both, and 4 cells then span 20 columns.
+CELL = 5
+GRID_W = CELL * len(ROWS[0])
+CLEAR_BTN = "[ c ]"
+BACK_BTN = "[DEL]"
+# The two buttons plus one space, 11 columns, ending at the grid's right edge.
+TOP_BTNS = CLEAR_BTN + " " + BACK_BTN
 
 
 def calc(node, ans):
@@ -67,6 +110,11 @@ def calc(node, ans):
     raise ValueError("unsupported expression")
 
 
+def evaluate(text, ans=0):
+    """Evaluate one expression. Raises ValueError/SyntaxError on bad input."""
+    return calc(ast.parse(text, mode="eval"), ans)
+
+
 def fmt(v):
     if isinstance(v, int):
         if abs(v) < 10 ** 16:
@@ -79,7 +127,242 @@ def fmt(v):
     return format(v, ".12g")
 
 
-def main():
+# ------------------------------------------------------------------ state ---
+#
+# The keypad is a small state machine so the display logic can be tested without
+# a terminal: press() is the only thing that changes state, and draw() is the
+# only thing that reads it.
+
+def new_state():
+    return {"expr": "", "result": None, "error": ""}
+
+
+def shown(state):
+    """The line the display row shows: the sum, and its result once `=` ran."""
+    text = state["expr"]
+    if state["result"] is not None:
+        return text + "=" + state["result"]
+    return text
+
+
+def _trailing_number(expr):
+    """The number the cursor is currently inside, '' if the expr ends in an op."""
+    i = len(expr)
+    while i > 0 and (expr[i - 1].isdigit() or expr[i - 1] == "."):
+        i -= 1
+    return expr[i:]
+
+
+def press(state, key):
+    """Apply one key. Returns False when the caller should exit."""
+    if key in ("q", "Q", "ESC", "CTRL_C", "CTRL_D"):
+        return False
+
+    if key in ("BACKSPACE", "DELETE"):
+        # A result is not an editable string: it is the answer to the sum above
+        # it, so Backspace on it starts the next sum rather than half-deleting a
+        # number the user never typed.
+        if state["result"] is not None:
+            state["expr"] = ""
+            state["result"] = None
+        elif state["error"]:
+            state["error"] = ""
+        else:
+            state["expr"] = state["expr"][:-1]
+        return True
+
+    if key in ("c", "C", "CTRL_L"):
+        state["expr"] = ""
+        state["result"] = None
+        state["error"] = ""
+        return True
+
+    if key == "=" or key == "ENTER":
+        text = state["expr"]
+        if not text:
+            return True
+        try:
+            value = evaluate(text)
+        except SyntaxError:
+            state["error"] = "invalid syntax"
+            state["result"] = None
+            return True
+        except Exception as exc:                     # noqa: BLE001 - shown, not fatal
+            state["error"] = str(exc)
+            state["result"] = None
+            return True
+        state["error"] = ""
+        state["result"] = fmt(value)
+        return True
+
+    # Typing anything else means the previous result is no longer on screen as
+    # an answer: a digit starts a new sum, an operator continues from the result.
+    if state["result"] is not None:
+        state["expr"] = state["result"] if key in OPERATORS else ""
+        state["result"] = None
+    state["error"] = ""
+
+    if key.isdigit():
+        state["expr"] = state["expr"] + key
+    elif key == ".":
+        # One decimal point per number, and never a bare leading ".5" - the
+        # evaluator accepts it but the display reads better as "0.5".
+        number = _trailing_number(state["expr"])
+        if "." in number:
+            return True
+        if not number:
+            state["expr"] = state["expr"] + "0."
+        else:
+            state["expr"] = state["expr"] + "."
+    elif key in OPERATORS:
+        expr = state["expr"]
+        if not expr:
+            # A leading minus is a negative number, not a missing operand.
+            if key == "-":
+                state["expr"] = "-"
+            return True
+        if expr[-1] in OPERATORS:
+            # Replacing the trailing operator is what a keypad does when you
+            # change your mind; appending would build "1*-" and then fail.
+            state["expr"] = expr[:-1] + key
+        else:
+            state["expr"] = expr + key
+    return True
+
+
+# ------------------------------------------------------------------ drawing -
+
+def put(scr, y, x, text, attr=0):
+    rows, cols = scr.getmaxyx()
+    if y < 0 or y >= rows or x >= cols - 1:
+        return
+    room = cols - 1 - x
+    if room <= 0:
+        return
+    try:
+        scr.addstr(y, x, text[:room], attr)
+    except curses.error:
+        pass
+
+
+def put_line(scr, y, text, attr=0):
+    """Paint a whole row, padded, so a redraw never leaves stale characters."""
+    rows, cols = scr.getmaxyx()
+    if y < 0 or y >= rows:
+        return
+    limit = cols - 1
+    try:
+        scr.addstr(y, 0, text[:limit].ljust(limit), attr)
+    except curses.error:
+        pass
+
+
+def layout(rows, cols):
+    """Row numbers, the keypad's left offset and the button position.
+
+    Returned as a dict so the geometry can be asserted without drawing. The
+    keypad is centred, and because the top buttons end exactly at the grid's
+    right edge the display row, the keypad and the buttons all share one right
+    margin - which is what makes the layout read as one block rather than three
+    things placed by eye.
+    """
+    usable = cols - 1
+    left = max(0, (usable - GRID_W) // 2)
+    top = 4
+    return {"usable": usable, "grid_left": left, "grid_top": top,
+            "grid_right": left + GRID_W,
+            "display_row": 2, "hint_row": min(rows - 2, top + len(ROWS) + 1),
+            "top_btns_x": max(0, left + GRID_W - len(TOP_BTNS))}
+
+
+def draw(scr, state):
+    rows, cols = scr.getmaxyx()
+    scr.erase()
+    geo = layout(rows, cols)
+    usable = geo["usable"]
+
+    put(scr, 0, 1, "CALCULATOR", curses.A_BOLD)
+    put(scr, 0, max(1, usable - len("q quit") - 1), "q quit", curses.A_DIM)
+    put(scr, 1, 1, "-" * max(0, usable - 1), curses.A_DIM)
+
+    # Display: the sum (plus its result) on the left, the two edit buttons on
+    # the right, aligned to the keypad's right edge so the columns line up.
+    line = shown(state)
+    if state["error"]:
+        line = state["expr"] + "  " + state["error"]
+    room = geo["top_btns_x"] - 2
+    if len(line) > room:
+        # Keep the tail: on a calculator the most recently typed digits are the
+        # ones you need to see, and a "..." prefix would eat four columns.
+        line = line[-room:]
+    attr = curses.A_BOLD if state["result"] is not None else 0
+    if state["error"]:
+        attr = curses.A_DIM
+    put_line(scr, geo["display_row"], " " + line.ljust(room), attr)
+    put(scr, geo["display_row"], geo["top_btns_x"], TOP_BTNS, curses.A_REVERSE)
+
+    for r, row in enumerate(ROWS):
+        y = geo["grid_top"] + r
+        x = geo["grid_left"]
+        for cell in row:
+            label = "[" + " " + cell + " " + "]" if len(cell) == 1 else \
+                    "[" + cell + " ]"
+            put(scr, y, x, label, curses.A_REVERSE)
+            x += CELL
+
+    hint = "ENTER=equals  c=clear  /÷ *×  q=quit"
+    if geo["hint_row"] > 0:
+        put_line(scr, geo["hint_row"],
+                 hint[:usable].center(usable), curses.A_DIM)
+    scr.refresh()
+
+
+def key_of(ch):
+    """Normalize one get_wch() result into the names press() understands."""
+    if isinstance(ch, int):
+        return {curses.KEY_BACKSPACE: "BACKSPACE", curses.KEY_DC: "DELETE",
+                curses.KEY_ENTER: "ENTER", curses.KEY_RESIZE: "RESIZE"}.get(ch)
+    if ch in ("\x7f", "\x08"):
+        # The panel's Backspace/Delete arrives as DEL (0x7f) on a console and as
+        # BS (0x08) from some terminals; without this it would be invisible.
+        return "BACKSPACE"
+    if ch in ("\n", "\r"):
+        return "ENTER"
+    if ch == "\x1b":
+        return "ESC"
+    if ch == "\x03":
+        return "CTRL_C"
+    if ch == "\x04":
+        return "CTRL_D"
+    return ch
+
+
+def run(scr):
+    scr.keypad(True)
+    for helper, arg in (("set_escdelay", 25), ("curs_set", 0)):
+        try:
+            getattr(curses, helper)(arg)
+        except (AttributeError, curses.error):
+            pass
+    state = new_state()
+    while True:
+        draw(scr, state)
+        try:
+            ch = scr.get_wch()
+        except curses.error:
+            continue
+        except KeyboardInterrupt:
+            return 100
+        key = key_of(ch)
+        if key is None or key == "RESIZE":
+            continue
+        if not press(state, key):
+            return 100
+
+
+# --------------------------------------------------------------------- REPL -
+
+def repl():
     print(BANNER)
     print(HINT)
     ans = 0
@@ -95,7 +378,7 @@ def main():
         if line.lower() in ("q", "quit", "exit"):
             return 100
         try:
-            ans = calc(ast.parse(line, mode="eval"), ans)
+            ans = evaluate(line, ans)
             print(fmt(ans))
         except SyntaxError:
             print("error: invalid syntax")
@@ -104,6 +387,15 @@ def main():
             return 100
         except Exception as e:
             print("error: %s" % e)
+
+
+def main():
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        return repl()
+    try:
+        return curses.wrapper(run)
+    except KeyboardInterrupt:
+        return 100
 
 
 if __name__ == "__main__":

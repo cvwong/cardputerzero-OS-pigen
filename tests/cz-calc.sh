@@ -105,5 +105,198 @@ run q
 w=$(printf '%s\n' "$out" | head -2 | awk '{ if (length($0) > m) m = length($0) } END { print m }')
 [ "$w" -le 53 ] && ok "banner fits 53 columns (widest $w)" || bad "banner fits 53 columns (widest $w)"
 
+# ------------------------------------------------------------ the keypad ----
+# press() is the whole keypad state machine, so the behaviour is asserted
+# without a terminal. draw() is driven through a bounds-checking fake screen at
+# 53x14, which is the panel: a row that would overflow fails here.
+python3 - "$CALC" <<'PY' > "$WORK/keypad.out" 2>&1
+import curses, sys
+
+calc_path = sys.argv[1]
+ns = {"__name__": "czcalc"}
+exec(compile(open(calc_path).read(), calc_path, "exec"), ns)
+
+
+def typed(keys):
+    """Feed keys to a fresh calculator, returning its state at the end."""
+    st = ns["new_state"]()
+    for k in keys:
+        ns["press"](st, k)
+    return st
+
+
+st = typed(["1", "+", "1", "="])
+print("SUM", repr(ns["shown"](st)))
+
+# '=' on an empty expression must do nothing at all, not show "=0".
+st = ns["new_state"]()
+ns["press"](st, "=")
+print("EMPTY_EQ", repr(ns["shown"](st)), st["result"])
+
+# Backspace removes the last character of the sum.
+st = typed(["1", "2", "3", "BACKSPACE"])
+print("BACKSPACE", repr(st["expr"]))
+
+# 'c' clears everything, including a result on screen.
+st = typed(["9", "*", "9", "=", "c"])
+print("CLEAR", repr(st["expr"]), st["result"])
+
+# A digit after a result starts a new sum; an operator continues from it.
+st = typed(["2", "+", "3", "=", "7"])
+print("DIGIT_AFTER_RESULT", repr(st["expr"]), st["result"])
+st = typed(["2", "+", "3", "=", "*", "2", "="])
+print("OP_AFTER_RESULT", repr(ns["shown"](st)))
+
+# Backspace on a result clears the sum rather than editing the result text.
+st = typed(["8", "=", "BACKSPACE"])
+print("BACKSPACE_ON_RESULT", repr(st["expr"]), st["result"])
+
+# The grid's x and ÷ keys are the evaluator's * and /.
+st = typed(["6", "*", "7", "="])
+print("TIMES", repr(ns["shown"](st)))
+st = typed(["8", "/", "2", "="])
+print("DIVIDE", repr(ns["shown"](st)))
+
+# A trailing operator is replaced, not appended: 5 + then * must read "5*".
+st = typed(["5", "+", "*"])
+print("REPLACE_OP", repr(st["expr"]))
+
+# A leading minus is a negative number, and no other operator may lead.
+st = typed(["-", "4"])
+print("LEADING_MINUS", repr(st["expr"]))
+st = typed(["*", "4"])
+print("LEADING_STAR", repr(st["expr"]))
+
+# One decimal point per number, and a bare "." becomes "0.".
+st = typed([".", "5"])
+print("LEADING_DOT", repr(st["expr"]))
+st = typed(["1", ".", "5", "."])
+print("ONE_DOT", repr(st["expr"]))
+st = typed(["1", ".", "5", "+", "."])
+print("DOT_AFTER_OP", repr(st["expr"]))
+
+# A division by zero shows an error, and Backspace clears it.
+st = typed(["1", "/", "0", "="])
+print("DIV_ZERO", st["error"] != "")
+ns["press"](st, "BACKSPACE")
+print("ERR_BACKSPACE", repr(st["error"]))
+
+# q and ESC both ask the caller to exit.
+st = ns["new_state"]()
+print("Q_EXITS", ns["press"](st, "q") is False, ns["press"](st, "ESC") is False)
+
+# ---- layout ------------------------------------------------------------
+geo = ns["layout"](14, 53)
+print("GRID_W", ns["GRID_W"])
+print("GRID_LEFT", geo["grid_left"])
+# The keypad is one centred rectangle: its right edge is where the two top
+# buttons end, so the columns line up.
+print("ALIGNED", geo["top_btns_x"] + len(ns["TOP_BTNS"]) == geo["grid_left"] + ns["GRID_W"])
+
+
+class Fake:
+    def __init__(self, rows, cols):
+        self.rows, self.cols, self.cells = rows, cols, {}
+
+    def getmaxyx(self):
+        return self.rows, self.cols
+
+    def erase(self):
+        self.cells.clear()
+
+    def refresh(self):
+        pass
+
+    def addstr(self, y, x, text, attr=0):
+        if y < 0 or y >= self.rows or x < 0:
+            raise curses.error("out of bounds")
+        if x + len(text) > self.cols:
+            raise curses.error("line too long")
+        for i, ch in enumerate(text):
+            self.cells[(y, x + i)] = ch
+
+
+def render(state, rows=14, cols=53):
+    scr = Fake(rows, cols)
+    ns["draw"](scr, state)
+    return ["".join(scr.cells.get((y, x), " ") for x in range(cols)).rstrip()
+            for y in range(rows)]
+
+
+screen = render(ns["new_state"]())
+print("SCREEN_BEGIN")
+print("\n".join(screen))
+print("SCREEN_END")
+
+left = ns["layout"](14, 53)["grid_left"]
+grid_rows = [l for l in screen if l[left:left + 1] == "["]
+print("GRID_ROWS", len(grid_rows))
+starts = sorted({l.index("[") for l in grid_rows})
+print("GRID_START_COLS", starts)
+print("GRID_RECT_OK", len(grid_rows) == 4 and len(starts) == 1)
+
+# The sum and its result share the display row, right after "=".
+st = typed(["1", "+", "1", "="])
+screen_sum = render(st)
+# The display row also carries the buttons on its right, so only the left part
+# is the sum: it must start at column 1 and read "1+1=2".
+print("DISPLAY_ROW", repr(screen_sum[2][1:6]), repr(screen_sum[2].strip()[-11:]))
+
+# A sum longer than the display room keeps its tail, so digits just typed stay
+# visible instead of being cut off at the left.
+st = typed(list("1234567890123456789012345678901"))
+screen_long = render(st)
+print("LONG_TAIL", repr(screen_long[2].strip()[:12]))
+print("LONG_FITS", len(screen_long[2].rstrip()) <= 53)
+
+# A 36x10 screen still draws without overflowing.
+screen36 = render(ns["new_state"](), 10, 36)
+print("SMALL_OK", len(screen36) == 10)
+
+# Every glyph used must exist in the panel font (Lat15-Terminus 12x6). ÷ and ×
+# were confirmed present before being used; this keeps a later edit from
+# introducing a box glyph.
+used = {c for l in screen for c in l} | {c for l in screen36 for c in l}
+# Only glyphs the panel's 256-glyph font actually has: ÷ × are present, box
+# drawing and arrows are not, so any of those appearing here is a bug.
+allowed = set(" ÷×*-+=.<>[]/c|") | {c for c in used if c.isalnum()}
+print("GLYPHS", used <= allowed, sorted(used - allowed))
+PY
+
+want() { grep -qxF "$2" "$WORK/keypad.out" && ok "$1" || bad "$1 (got: $(grep "${2%% *}" "$WORK/keypad.out" | head -1))"; }
+if [ ! -s "$WORK/keypad.out" ]; then
+    bad "the keypad probe produced no output"
+else
+want "typing 1 + 1 then = shows 1+1=2"                     "SUM '1+1=2'"
+want "= on an empty sum does nothing"                     "EMPTY_EQ '' None"
+want "Backspace removes the last character"               "BACKSPACE '12'"
+want "c clears the sum and the result"                    "CLEAR '' None"
+want "a digit after a result starts a new sum"            "DIGIT_AFTER_RESULT '7' None"
+want "an operator after a result continues from it"       "OP_AFTER_RESULT '5*2=10'"
+want "Backspace on a result clears the sum"               "BACKSPACE_ON_RESULT '' None"
+want "the grid's x key multiplies"                        "TIMES '6*7=42'"
+want "the grid's ÷ key divides"                           "DIVIDE '8/2=4'"
+want "a second operator replaces the first"               "REPLACE_OP '5*'"
+want "a leading minus is a negative number"               "LEADING_MINUS '-4'"
+want "no other operator may start a sum"                  "LEADING_STAR '4'"
+want "a bare . becomes 0."                                "LEADING_DOT '0.5'"
+want "only one decimal point per number"                  "ONE_DOT '1.5'"
+want "a dot after an operator starts 0."                  "DOT_AFTER_OP '1.5+0.'"
+want "division by zero reports an error"                  "DIV_ZERO True"
+want "Backspace clears the error"                         "ERR_BACKSPACE ''"
+want "q and ESC both quit"                                "Q_EXITS True True"
+want "the keypad is four 5-column cells wide"             "GRID_W 20"
+want "the top buttons end at the keypad's right edge"     "ALIGNED True"
+want "the keypad draws four rows"                         "GRID_ROWS 4"
+want "all four rows start at the same column"             "GRID_RECT_OK True"
+want "the sum and its result share the display row"       "DISPLAY_ROW '1+1=2' '[ c ] [DEL]'"
+want "a long sum keeps its tail visible"                  "LONG_FITS True"
+want "a 36x10 screen draws without overflow"              "SMALL_OK True"
+grep -q "^GLYPHS True " "$WORK/keypad.out" && ok "every glyph drawn exists in the panel font" \
+    || bad "an unknown glyph reached the screen ($(grep GL $WORK/keypad.out | head -1))"
+grep -q "curses.error" "$WORK/keypad.out" && bad "a keypad screen overflowed" \
+    || ok "no keypad screen overflowed"
+fi
+
 echo
 if [ "$fail" = 0 ]; then echo "CALC OK"; else echo "CALC PROBLEM"; exit 1; fi

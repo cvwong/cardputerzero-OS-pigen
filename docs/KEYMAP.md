@@ -124,7 +124,7 @@ Open it with System (`6`) → item `6` (`IR`).
 | `2` | Display submenu |
 | `3` | Screen timeout picker |
 | `4` | Hostname (type a new name + ENTER; blank = back) |
-| `5` | Calculator (`cz-calc`) |
+| `5` | Calculator (`cz-calc`) — keypad on the panel, line REPL when piped |
 | `6` | IR submenu |
 | `7` | Power submenu |
 | `0` | Back |
@@ -148,6 +148,42 @@ Open it with System (`6`) → item `6` (`IR`).
 | `2` | Backlight − |
 | `3` | Output: monitor (tty2) |
 | `4` | Output: panel (tty1) |
+
+#### `6` → `5` Calculator
+
+A keypad on the panel rather than a typed expression:
+
+```
+ CALCULATOR                                  q quit
+ ---------------------------------------------------
+ 1+1=2                   [ c ] [DEL]
+
+                [ 7 ][ 8 ][ 9 ][ ÷ ]
+                [ 4 ][ 5 ][ 6 ][ × ]
+                [ 1 ][ 2 ][ 3 ][ - ]
+                [ 0 ][ . ][ = ][ + ]
+```
+
+| Key | Action |
+|-----|--------|
+| `0`–`9`, `.` | Append to the calculation |
+| `+` `-` `*` `/` | Append an operator (the cell shows `+ − × ÷`) |
+| `ENTER` or `=` | Evaluate; the row then reads `1+1=2` |
+| `DEL` (Backspace) | Delete the last character; on a result, clear the calculation |
+| `c` | Clear the whole calculation and the result |
+| `q` / `ESC` | Quit |
+
+A digit pressed after a result starts a new calculation; an operator continues
+from the result, so `9*9=` then `*2=` reads `81*2=162`. Only one decimal point
+per number, and a bare `.` becomes `0.`.
+
+The screen only uses glyphs that exist in the panel console font
+(Lat15-Terminus 12x6, 256 glyphs): `÷` and `×` are present, but a box-drawing
+rule and a `←` arrow are not, so the separator is `-` and the delete button
+says `DEL`.
+
+Piped (no tty) it falls back to the older line REPL (`> 2+3`), which is what
+the test suite drives.
 | `0` | Back |
 
 #### `6` → `3` Screen timeout
