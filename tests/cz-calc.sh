@@ -238,9 +238,13 @@ print("GRID_RECT_OK", len(grid_rows) == 4 and len(starts) == 1)
 # The sum and its result share the display row, right after "=".
 st = typed(["1", "+", "1", "="])
 screen_sum = render(st)
-# The display row also carries the buttons on its right, so only the left part
-# is the sum: it must start at column 1 and read "1+1=2".
-print("DISPLAY_ROW", repr(screen_sum[2][1:6]), repr(screen_sum[2].strip()[-11:]))
+# The sum has its row to itself; the buttons moved to the row below it.
+print("DISPLAY_ROW", repr(screen_sum[2][1:6]))
+print("DISPLAY_ROW_FREE", screen_sum[2].rstrip() == " 1+1=2")
+print("BTN_ROW_ONLY", screen_sum[3].strip() == "[ c ] [DEL]")
+# Both the buttons and the keypad end on the last usable column, which is what
+# makes the block right-flushed rather than centred.
+print("BTN_RIGHT", len(screen_sum[3].rstrip()), len(screen_sum[4].rstrip()))
 
 # A sum longer than the display room keeps its tail, so digits just typed stay
 # visible instead of being cut off at the left.
@@ -289,7 +293,9 @@ want "the keypad is four 5-column cells wide"             "GRID_W 20"
 want "the top buttons end at the keypad's right edge"     "ALIGNED True"
 want "the keypad draws four rows"                         "GRID_ROWS 4"
 want "all four rows start at the same column"             "GRID_RECT_OK True"
-want "the sum and its result share the display row"       "DISPLAY_ROW '1+1=2' '[ c ] [DEL]'"
+want "the sum has the display row to itself"                "DISPLAY_ROW_FREE True"
+want "the buttons sit on their own row below it"          "BTN_ROW_ONLY True"
+want "the buttons and the keypad end on the same column"   "BTN_RIGHT 52 52"
 want "a long sum keeps its tail visible"                  "LONG_FITS True"
 want "a 36x10 screen draws without overflow"              "SMALL_OK True"
 grep -q "^GLYPHS True " "$WORK/keypad.out" && ok "every glyph drawn exists in the panel font" \
