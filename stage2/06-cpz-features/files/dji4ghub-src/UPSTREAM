@@ -2,24 +2,30 @@ dj4ghub — vendored source provenance
 ====================================
 
 Upstream  https://github.com/cvwong/dj4ghub
-Commit    b0a3b2735568f3fc40a6f2b35678830cc02e7580
-Date      2027-01-01T00:43:14+08:00
-Version   2.11.7
+Commit    38f3890e4ca018653cb05eed999f024f68107c2f
+Date      2027-01-01T11:02:34+08:00
+Version   2.11.8
 License   MIT, (c) 2026 cvwong — see LICENSE
 
 Files taken from that commit (sha256 of the files AS SHIPPED HERE):
 
-  dji4ghub.py  dfde9e13e98ed041290d5ae35787a68f57cb62bd280622ee285eb338ebd2b449  verbatim
+  dji4ghub.py  16001a94b6efb150f6a7bb7307f6323fc4810eac73d05e898b2017dcfba32e99  verbatim
   LICENSE      0dabdcd5266e4f19ff47489154ee93cbc07e2efc6db06cd8520cbb53d44e4d3f  verbatim
 
 Both files are upstream verbatim — nothing in this directory is locally modified,
 so a future bump is a plain copy plus a new pin. Verified at vendor time with
-`git show b0a3b27:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
+`git show 38f3890:dji4ghub.py | diff -q - dji4ghub.py` (identical) and
 `grep -c 'LOCAL PATCH'` (zero).
 
 History of the pin
 
-  2.11.7  b0a3b27 verbatim, current. _wrap_for_display sliced by character
+  2.11.8  38f3890 verbatim, current. A single-line field drew the prompt on
+          one row and the value below it, so the SMS phone number looked like a
+          detached block mid-screen. draw() branches on the mode now: the
+          single-line value shares the prompt's row, while the message body
+          keeps a heading with its text below. Upstream suite: 175.
+
+  2.11.7  b0a3b27 verbatim. _wrap_for_display sliced by character
           count and ignored explicit newlines, so "a\nb" counted as one line
           and the composer drew it on one row. It now splits on newlines first,
           then hard-wraps each segment at the width. Upstream suite: 173.
