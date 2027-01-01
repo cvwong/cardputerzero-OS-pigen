@@ -39,6 +39,21 @@ python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "$REPO_PLAYER" 
     && ok "player.py parses" || bad "player.py has a python syntax error"
 grep -qF 'files/cz-music-src/player.py "${ROOTFS_DIR}/usr/local/lib/cz-music/player.py"' "$INSTALL" \
     && ok "player.py installed to /usr/local/lib/cz-music" || bad "player.py not installed"
+# The licence and provenance must travel with the source, as they do for
+# cz-pocket, cz-recon and dji4ghub. The ported views derive from
+# cardputer_adv_player, whose licence is MITNC-1.0 ("MIT + NO CLAUDE"), so a
+# reader on the device has to be able to find that out from the tree itself -
+# shipping the code without its licence text is the one arrangement to avoid.
+for extra in UPSTREAM LICENSE; do
+    # Whitespace-tolerant: 01-run.sh aligns the install columns with extra spaces.
+    # Match the source and destination names; the literal ${ROOTFS_DIR} is
+    # awkward to quote inside a shell pattern, and the destination suffix is
+    # what matters: the file must land beside player.py.
+    grep -qE "files/cz-music-src/$extra" "$INSTALL" \
+        && grep -qE "/usr/local/lib/cz-music/$extra" "$INSTALL" \
+        && ok "$extra is installed beside player.py" \
+        || bad "$extra is not installed - the licence would not reach the device"
+done
 for m in "$REPO/stage2/06-cpz-features/files/cz-menu-theme" "$REPO/stage2/06-cpz-features/files/cz-menu"; do
     grep -q '2) need cz-music && cz-music ;;' "$m" \
         && ok "$(basename "$m"): key 2 runs cz-music" \

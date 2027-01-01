@@ -173,6 +173,11 @@ install -D -m 0755 files/cz-calc "${ROOTFS_DIR}/usr/local/bin/cz-calc"
 # Music: our own curses UI (player.py) with cmus as the audio engine.
 install -D -m 0755 files/cz-music "${ROOTFS_DIR}/usr/local/bin/cz-music"
 install -D -m 0644 files/cz-music-src/player.py "${ROOTFS_DIR}/usr/local/lib/cz-music/player.py"
+# Provenance and licence travel with the source, as they do for cz-pocket and
+# cz-recon. The licence here is MITNC-1.0 ("MIT + NO CLAUDE"), not plain MIT, so
+# a reader on the device must be able to find that out from the tree itself.
+install -D -m 0644 files/cz-music-src/UPSTREAM "${ROOTFS_DIR}/usr/local/lib/cz-music/UPSTREAM"
+install -D -m 0644 files/cz-music-src/LICENSE  "${ROOTFS_DIR}/usr/local/lib/cz-music/LICENSE"
 
 # Calendar: our own stdlib curses app (BonsaiDen/cursive_calendar_view is the
 # layout reference; that project is a Rust widget for the cursive toolkit, which
