@@ -181,6 +181,22 @@ print("DIV_ZERO", st["error"] != "")
 ns["press"](st, "BACKSPACE")
 print("ERR_BACKSPACE", repr(st["error"]))
 
+# The sum cannot grow past the panel row: it is capped rather than clipped, so
+# the screen never shows a truncated version of what "=" would evaluate.
+st = typed(list("1" * 60))
+print("EXPR_CAP", len(st["expr"]), len(ns["shown"](st)))
+st = typed(list("1" * ns["EXPR_MAX"]))
+ns["press"](st, "2")
+print("EXPR_CAP_HOLDS", len(st["expr"]) == ns["EXPR_MAX"])
+ns["press"](st, "BACKSPACE")
+ns["press"](st, "2")
+print("EXPR_CAP_AFTER_DEL", len(st["expr"]) == ns["EXPR_MAX"])
+st = typed(list("1" * (ns["EXPR_MAX"] - 1)))
+ns["press"](st, ".")
+print("DOT_AT_CAP", len(st["expr"]) <= ns["EXPR_MAX"])
+st = typed(list("9" * (ns["EXPR_MAX"] - 1)) + ["/", "0", "="])
+print("ERROR_LEN", len(ns["shown"](st)), repr(st["error"]) != "")
+
 # q and ESC both ask the caller to exit.
 st = ns["new_state"]()
 print("Q_EXITS", ns["press"](st, "q") is False, ns["press"](st, "ESC") is False)
@@ -287,6 +303,10 @@ want "a bare . becomes 0."                                "LEADING_DOT '0.5'"
 want "only one decimal point per number"                  "ONE_DOT '1.5'"
 want "a dot after an operator starts 0."                  "DOT_AFTER_OP '1.5+0.'"
 want "division by zero reports an error"                  "DIV_ZERO True"
+want "the sum is capped to the panel row, not clipped"     "EXPR_CAP 51 51"
+want "and refuses one more character at the cap"           "EXPR_CAP_HOLDS True"
+want "DEL makes room again at the cap"                     "EXPR_CAP_AFTER_DEL True"
+want "a decimal point cannot push past the cap"            "DOT_AT_CAP True"
 want "Backspace clears the error"                         "ERR_BACKSPACE ''"
 want "q and ESC both quit"                                "Q_EXITS True True"
 want "the keypad is four 5-column cells wide"             "GRID_W 20"

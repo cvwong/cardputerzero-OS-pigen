@@ -45,6 +45,14 @@ HINT = "type an expression, q to quit"
 MAX_EXPONENT = 10000
 
 OPERATORS = "+-*/"
+# The panel is 53 columns and the sum has its own row there, with one leading
+# space, so 51 characters fit. The expression is capped to that visible width
+# instead of being allowed to grow and then clipped for display: once the row is
+# full there is nothing a further keypress could show, and silently dropping the
+# left-hand digits of a sum still being typed would make the screen lie about
+# what the "=" will evaluate. To keep typing, DEL removes a character or c
+# clears the line.
+EXPR_MAX = 51
 # The keypad grid, in reading order. The four columns share one width so the
 # block is a rectangle, and the two edit buttons on the display row sit exactly
 # above the two right-hand columns: [c] over the ÷/×/... column pair is not what
@@ -145,6 +153,13 @@ def shown(state):
     return text
 
 
+def _append(state, text):
+    """Append to the expression, refusing once it fills the panel row."""
+    if len(state["expr"]) + len(text) > EXPR_MAX:
+        return
+    state["expr"] += text
+
+
 def _trailing_number(expr):
     """The number the cursor is currently inside, '' if the expr ends in an op."""
     i = len(expr)
@@ -202,8 +217,11 @@ def press(state, key):
         state["result"] = None
     state["error"] = ""
 
+    # Every append goes through _append so the cap is enforced in one place:
+    # a digit that would overflow the row is ignored rather than written to a
+    # string that the display then has to clip.
     if key.isdigit():
-        state["expr"] = state["expr"] + key
+        _append(state, key)
     elif key == ".":
         # One decimal point per number, and never a bare leading ".5" - the
         # evaluator accepts it but the display reads better as "0.5".
@@ -211,9 +229,9 @@ def press(state, key):
         if "." in number:
             return True
         if not number:
-            state["expr"] = state["expr"] + "0."
+            _append(state, "0.")
         else:
-            state["expr"] = state["expr"] + "."
+            _append(state, ".")
     elif key in OPERATORS:
         expr = state["expr"]
         if not expr:
@@ -226,7 +244,7 @@ def press(state, key):
             # change your mind; appending would build "1*-" and then fail.
             state["expr"] = expr[:-1] + key
         else:
-            state["expr"] = expr + key
+            _append(state, key)
     return True
 
 
@@ -291,14 +309,20 @@ def draw(scr, state):
 
     # Display: the sum (plus its result) on the left of its own row, so it has
     # the full width. The edit buttons moved to the row below it, flush right.
-    line = shown(state)
-    if state["error"]:
-        line = state["expr"] + "  " + state["error"]
     room = usable - 1
-    if len(line) > room:
-        # Keep the tail: on a calculator the most recently typed digits are the
-        # ones you need to see, and a "..." prefix would eat four columns.
-        line = line[-room:]
+    if state["error"]:
+        # The message gets the row to itself, cut to fit. Showing "error: ..."
+        # beside a long sum put the two in competition for the same columns and
+        # the clip kept the wrong half of each.
+        line = ("error: " + state["error"])[:room]
+    else:
+        line = shown(state)
+        if len(line) > room:
+            # Cannot happen while EXPR_MAX is the row width, but a narrower
+            # window (a 36-column screen) still can. Keep the tail: the digits
+            # just typed are the ones being checked, and a "..." prefix would
+            # spend four columns saying what the row already shows.
+            line = line[-room:]
     attr = curses.A_BOLD if state["result"] is not None else 0
     if state["error"]:
         attr = curses.A_DIM

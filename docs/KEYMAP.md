@@ -199,7 +199,7 @@ right-hand panel.
 
 | Key | Action |
 |-----|--------|
-| `0`–`9`, `.` | Append to the calculation |
+| `0`–`9`, `.` | Append to the calculation (capped at one row, see below) |
 | `+` `-` `*` `/` | Append an operator (the cell shows `+ − × ÷`) |
 | `ENTER` or `=` | Evaluate; the sum row then reads `1+1=2` |
 | `DEL` (Backspace) | Delete the last character; on a result, clear the calculation |
@@ -209,6 +209,14 @@ right-hand panel.
 A digit pressed after a result starts a new calculation; an operator continues
 from the result, so `9*9=` then `*2=` reads `81*2=162`. Only one decimal point
 per number, and a bare `.` becomes `0.`.
+
+The sum is capped at 51 characters — exactly one 53-column row with its
+leading space — instead of being allowed to grow and then clipped. Once the row
+is full, further keys are ignored until `DEL` removes a character or `c` clears
+the line; silently dropping the left-hand digits of a sum still being typed
+would make the screen lie about what `=` will evaluate. An error takes the row
+to itself (`error: division by zero`) so the message is never clipped against
+the sum.
 
 The screen only uses glyphs that exist in the panel console font
 (Lat15-Terminus 12x6, 256 glyphs): `÷` and `×` are present, but a box-drawing
