@@ -191,5 +191,276 @@ run prev;   ck "prev sends -C player-prev" "-C player-prev" "$(cat "$WORK/remote
 : > "$WORK/remote.log"
 run stop;   ck "stop sends -C player-stop" "-C player-stop" "$(cat "$WORK/remote.log")"
 
+# ------------------------------------- ported policy (cardputer_adv_player) --
+# RecentList / BookmarkCheckpoint / ViewNavigation are behaviour ports of
+# upstream's C++ headers. These pin the POLICY, which is the part that was
+# ported; the firmware itself (ES8311, SdFat, minimp3) is not shipped.
+POLICY=$(PYTHONDONTWRITEBYTECODE=1 python3 - "$REPO_PLAYER" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("player", sys.argv[1])
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+o = {}
+
+r = m.RecentList()
+r.touch("/a/one.mp3", 1000)
+r.touch("/b/two.mp3", 2000)
+o["front_is_newest"] = r.entries[0]["path"]
+o["two_dirs_size"] = len(r.entries)
+r.touch("/b/two.mp3", 5000)
+o["same_file_size"] = len(r.entries)
+o["same_file_pos"] = r.entries[0]["position_ms"]
+r.touch("/b/other.mp3", 7000)
+o["same_dir_size"] = len(r.entries)
+o["same_dir_front"] = r.entries[0]["path"]
+o["same_dir_replaced_old"] = not any(e["path"] == "/b/two.mp3" for e in r.entries)
+o["same_dir_kept_other_dir"] = any(e["path"] == "/a/one.mp3" for e in r.entries)
+
+r2 = m.RecentList()
+for i in range(6):
+    r2.touch("/d%d/t.mp3" % i, i * 1000)
+o["capacity"] = len(r2.entries)
+o["oldest_dropped"] = not any(e["path"] == "/d0/t.mp3" for e in r2.entries)
+o["newest_front"] = r2.entries[0]["path"]
+o["relative_rejected"] = r2.touch("rel/x.mp3", 0)
+o["empty_rejected"] = r2.touch("", 0)
+o["remove_at_ok"] = r2.remove_at(0)
+o["remove_at_oob"] = r2.remove_at(99)
+
+c = m.RecentList([{"path": "/a/1.mp3"}, {"path": "/a/2.mp3"},
+                  {"path": "/b/1.mp3"}, {"path": "relative"}, "junk",
+                  {"path": "/c/1.mp3", "position_ms": "bad"}])
+o["compact_size"] = len(c.entries)
+o["compact_first"] = c.entries[0]["path"]
+o["compact_bad_pos_zero"] = c.entries[-1]["position_ms"]
+o["roundtrip"] = m.RecentList(c.to_list()).to_list() == c.to_list()
+
+B = m.BookmarkCheckpoint
+b = B()
+o["track_change_urgent"] = b.update(0, "playing", 1000, True)
+b.attempted(0, True)
+o["steady_within_interval"] = b.update(1000, "playing", 2000, False)
+o["due_after_interval"] = b.update(11000, "playing", 12000, False)
+b.attempted(11000, True)
+o["backwards_seek_urgent"] = b.update(11500, "playing", 500, False)
+b.attempted(11500, True)
+# Upstream gates on `dirty_ || changed`: a state change with an UNCHANGED
+# position has nothing new to write, so it must not save. Pin that first, then
+# make the position differ so the urgency (not the interval) is what fires —
+# both calls below are well inside the 10 s interval of the last attempt.
+o["pause_unchanged_no_save"] = b.update(11600, "paused", 500, False)
+b.attempted(11600, True)
+o["pause_urgent"] = b.update(12000, "paused", 900, False)
+b.attempted(12000, True)
+o["done_urgent"] = b.update(12500, "done", 1200, False)
+b.attempted(12500, False)          # a FAILED save must stay dirty
+o["failed_save_retries"] = b.update(30000, "done", 1200, False)
+b.attempted(30000, True)
+o["clean_save_not_dirty"] = b.update(30500, "done", 1200, False)
+
+V = m.ViewNavigation
+n = V()
+o["initial_screen"] = n.screen
+n.toggle_picker()
+o["picker_screen"] = n.screen
+o["picker_seeded"] = n.selection
+n.move_picker(-1)
+o["picker_wraps_back"] = n.selection
+n.move_picker(1)
+o["picker_wraps_fwd"] = n.selection
+n.move_picker(1)
+n.accept_picker()
+o["accept_shows_selection"] = n.screen
+# selection() applies its own modulo, so a broken wrap in move_picker is invisible
+# through the label alone. Pin upstream's invariant instead: the index itself must
+# stay in range however far the carousel is spun in either direction.
+spin = V()
+spin.toggle_picker()
+for _ in range(7):
+    spin.move_picker(-1)
+o["pick_in_range_back"] = 0 <= spin._pick < len(V.VIEWS)
+for _ in range(14):
+    spin.move_picker(1)
+o["pick_in_range_fwd"] = 0 <= spin._pick < len(V.VIEWS)
+n.show("playing")
+o["playing_screen"] = n.screen
+n.back()
+o["back_from_playing"] = n.screen
+n.show("recent")
+o["recent_screen"] = n.screen
+n.toggle_picker()
+n.back()
+o["back_closes_picker_first"] = n.screen
+n.back()
+o["back_pops_to_browse"] = n.screen
+n.show("recent")
+n.toggle("recent")
+o["toggle_same_goes_back"] = n.screen
+
+for k in sorted(o):
+    print("%s=%s" % (k, o[k]))
+PY
+)
+val() { printf '%s\n' "$POLICY" | sed -n "s/^$1=//p"; }
+eq() { # <label> <want> <key>
+    local got; got=$(val "$3")
+    if [ "$got" = "$2" ]; then ok "$1"; else bad "$1 (want $2, got '$got')"; fi
+}
+
+eq "Recent: newest goes to the front"        "/b/two.mp3" front_is_newest
+eq "Recent: one entry per directory"         "2"          two_dirs_size
+eq "Recent: same file first keeps size"      "2"          same_file_size
+eq "Recent: same file first updates position" "5000"      same_file_pos
+eq "Recent: same dir replaces, not appends"  "2"          same_dir_size
+eq "Recent: same dir new file goes front"    "/b/other.mp3" same_dir_front
+eq "Recent: same dir old sibling dropped"    "True"       same_dir_replaced_old
+eq "Recent: other directory untouched"       "True"       same_dir_kept_other_dir
+eq "Recent: capacity is 5 (cfg::kRecentCount)" "5"        capacity
+eq "Recent: oldest dropped when full"        "True"       oldest_dropped
+eq "Recent: newest at front when full"       "/d5/t.mp3"  newest_front
+eq "Recent: relative path rejected"          "False"      relative_rejected
+eq "Recent: empty path rejected"             "False"      empty_rejected
+eq "Recent: remove_at works"                 "True"       remove_at_ok
+eq "Recent: remove_at out of range refused"  "False"      remove_at_oob
+eq "Recent: compact dedupes by directory"    "3"          compact_size
+eq "Recent: compact keeps the first"         "/a/1.mp3"   compact_first
+eq "Recent: bad position coerced to 0"       "0"          compact_bad_pos_zero
+eq "Recent: to_list/from_list round-trips"   "True"       roundtrip
+
+eq "Checkpoint: track change is urgent"      "True"       track_change_urgent
+eq "Checkpoint: steady play waits"           "False"      steady_within_interval
+eq "Checkpoint: saves after the interval"    "True"       due_after_interval
+eq "Checkpoint: backwards seek is urgent"    "True"       backwards_seek_urgent
+eq "Checkpoint: pause with no change saves nothing" "False" pause_unchanged_no_save
+eq "Checkpoint: entering pause is urgent"    "True"       pause_urgent
+eq "Checkpoint: reaching done is urgent"     "True"       done_urgent
+eq "Checkpoint: a failed save is retried"    "True"       failed_save_retries
+eq "Checkpoint: a good save clears dirty"    "False"      clean_save_not_dirty
+
+eq "Views: starts on Browse"                 "browse"     initial_screen
+eq "Views: V opens the carousel"             "views"      picker_screen
+eq "Views: picker seeds from current view"   "browse"     picker_seeded
+eq "Views: ',' wraps to the last view"       "playing"    picker_wraps_back
+eq "Views: '/' wraps forward"                "browse"     picker_wraps_fwd
+eq "Views: ENTER opens the selection"        "recent"     accept_shows_selection
+eq "Views: index stays in range spinning back" "True"     pick_in_range_back
+eq "Views: index stays in range spinning fwd"  "True"     pick_in_range_fwd
+eq "Views: Playing is reachable"             "playing"    playing_screen
+eq "Views: back from Playing lands Browse"   "browse"     back_from_playing
+eq "Views: Recent is reachable"              "recent"     recent_screen
+eq "Views: back closes the picker first"     "recent"     back_closes_picker_first
+eq "Views: back then pops to Browse"         "browse"     back_pops_to_browse
+eq "Views: toggling the current view backs"  "browse"     toggle_same_goes_back
+
+# ------------------------------------------------- resume + persistence -----
+# Drive the module against the stub remote: no cmus, no audio device, no pty.
+RESUME=$(PYTHONDONTWRITEBYTECODE=1 CZ_MUSIC_REMOTE="$BIN/cmus-remote" \
+         CZ_MUSIC_STATE="$WORK/state" python3 - "$REPO_PLAYER" "$WORK/remote.log" <<'PY'
+import importlib.util, json, os, sys
+spec = importlib.util.spec_from_file_location("player", sys.argv[1])
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+log = sys.argv[2]
+o = {}
+
+def sent():
+    try:
+        with open(log) as f:
+            return f.read()
+    except OSError:
+        return ""
+
+def state():
+    return {"tracks": ["/music/a/one.mp3"], "selected": 0, "offset": 0,
+            "info": {}, "nav": m.ViewNavigation(), "recent": m.load_recent(),
+            "recent_selected": 0, "recent_offset": 0,
+            "checkpoint": m.BookmarkCheckpoint(), "last_file": "",
+            "pending_resume": None}
+
+open(log, "w").close()
+s = state()
+m.handle(s, "ENTER")                     # Browse: play the selected track
+o["play_sent"] = "player-play /music/a/one.mp3" in sent()
+o["recent_persisted"] = os.path.exists(m.RECENT_FILE)
+o["no_seek_without_resume"] = "seek" not in sent()
+
+# A resume request must wait until the requested file is actually loaded.
+open(log, "w").close()
+s = state()
+s["recent"].touch("/music/a/one.mp3", 65000)
+m.save_recent(s["recent"])
+s = state()
+m.handle(s, "ENTER")                     # Recent is not shown; use start_playback
+m.start_playback(s, "/music/a/one.mp3", 65000)
+o["resume_deferred"] = "seek" not in sent()
+s["info"] = {"file": "/music/other.mp3", "status": "playing"}
+m.apply_pending_resume(s)
+o["no_seek_wrong_file"] = "seek" not in sent()
+s["info"] = {"file": "/music/a/one.mp3", "status": "playing"}
+m.apply_pending_resume(s)
+o["seek_sent"] = "-C seek 65" in sent()
+o["pending_cleared"] = s["pending_resume"] is None
+
+# Position tracking persists through the checkpoint, and survives a reload.
+open(log, "w").close()
+s = state()
+s["info"] = {"file": "/music/a/one.mp3", "status": "playing", "position": "42"}
+m.track_progress(s, 0)
+reloaded = m.load_recent()
+o["position_saved"] = reloaded.entries[0]["position_ms"]
+o["reload_path"] = reloaded.entries[0]["path"]
+
+# Removing a Recent entry persists too.
+s = state()
+s["nav"].show("recent")
+s["recent_selected"] = 0
+before = len(s["recent"].entries)
+m.handle(s, "d")
+o["remove_shrank"] = len(s["recent"].entries) < before
+o["remove_persisted"] = len(m.load_recent().entries) == len(s["recent"].entries)
+
+# A malformed state file must not crash the player.
+os.makedirs(m.STATE_DIR, exist_ok=True)
+with open(m.RECENT_FILE, "w") as f:
+    f.write("{not json")
+o["malformed_state_safe"] = len(m.load_recent().entries)
+with open(m.RECENT_FILE, "w") as f:
+    json.dump({"oops": True}, f)
+o["non_list_state_safe"] = len(m.load_recent().entries)
+
+for k in sorted(o):
+    print("%s=%s" % (k, o[k]))
+PY
+)
+rval() { printf '%s\n' "$RESUME" | sed -n "s/^$1=//p"; }
+req() { local got; got=$(rval "$3"); if [ "$got" = "$2" ]; then ok "$1"; else bad "$1 (want $2, got '$got')"; fi; }
+
+req "Browse ENTER sends player-play"        "True"  play_sent
+req "playing persists a Recent entry"       "True"  recent_persisted
+req "no seek when there is no resume"       "True"  no_seek_without_resume
+req "resume seek is deferred"               "True"  resume_deferred
+req "no seek until the right file loads"    "True"  no_seek_wrong_file
+req "resume seeks to the saved second"      "True"  seek_sent
+req "pending resume cleared after seeking"  "True"  pending_cleared
+req "position saved as milliseconds"        "42000" position_saved
+req "reloaded entry keeps its path"         "/music/a/one.mp3" reload_path
+req "d removes a Recent entry"              "True"  remove_shrank
+req "removal is persisted"                  "True"  remove_persisted
+req "malformed state file is ignored"       "0"     malformed_state_safe
+req "non-list state file is ignored"        "0"     non_list_state_safe
+
+# The licence must travel whole: it is MITNC-1.0, not MIT, and Section 2 flows down.
+LIC="$REPO/stage2/06-cpz-features/files/cz-music-src/LICENSE"
+UPS="$REPO/stage2/06-cpz-features/files/cz-music-src/UPSTREAM"
+[ -f "$LIC" ] && ok "LICENSE ships with the port" || bad "LICENSE missing"
+ck "licence is the NO CLAUDE variant" "NO CLAUDE" "$(cat "$LIC" 2>/dev/null)"
+ck "licence keeps the flow-down section" "NO CLAUDE EXCLUSION" "$(cat "$LIC" 2>/dev/null)"
+ck "licence names the copyright holder" "Pavel Liashkov" "$(cat "$LIC" 2>/dev/null)"
+[ -f "$UPS" ] && ok "UPSTREAM ships with the port" || bad "UPSTREAM missing"
+grep -qE '^Commit    672d8975301c8d633254556a866c198e69b77108$' "$UPS" \
+    && ok "UPSTREAM pins the upstream commit" || bad "UPSTREAM commit pin missing"
+ck "UPSTREAM warns the licence is not MIT" "NOT plain MIT" "$(cat "$UPS" 2>/dev/null)"
+pin=$(sha256sum "$LIC" | cut -d' ' -f1)
+[ "$pin" = "559103c0af4f8dde29eabca370015c43355e80f65f60a9c4918816bf3284e5da" ] \
+    && ok "LICENSE is byte-identical to upstream" || bad "LICENSE hash drift: $pin"
+
 echo
 if [ "$fail" = 0 ]; then echo "CZ-MUSIC OK"; else echo "CZ-MUSIC PROBLEM"; exit 1; fi

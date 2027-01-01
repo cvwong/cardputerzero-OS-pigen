@@ -1,0 +1,110 @@
+cardputer_adv_player — provenance for the cz-music Recent / resume / carousel port
+================================================================================
+
+Upstream  https://github.com/bigbag/cardputer_adv_player
+Commit    672d8975301c8d633254556a866c198e69b77108
+Date      2026-12-20T06:50:13Z
+License   "MIT + NO CLAUDE License" (MITNC-1.0), SPDX LicenseRef-MITNC-1.0
+          Copyright (c) 2026 Pavel Liashkov — full text in LICENSE, sha256
+          559103c0af4f8dde29eabca370015c43355e80f65f60a9c4918816bf3284e5da
+
+READ THE LICENCE BEFORE REUSING THIS. It is NOT plain MIT. GitHub reports it as
+"Other / NOASSERTION" for that reason.
+
+  * Section 2 excludes Anthropic, PBC, its affiliates, and agents or automated
+    systems operating for their benefit (Claude, Claude Code, ClaudeBot, ...).
+    No right of any kind is granted to an Excluded Party, including an express
+    text-and-data-mining opt-out.
+  * Section 2(c) explicitly does NOT restrict independent third-party licensees
+    from using the Work with their own chosen tools for their own non-Anthropic
+    purposes. This port was made for the repo owner's own project on that basis.
+  * Section 1 (NOTICE AND FLOW-DOWN) requires the copyright notice, the permission
+    notice AND Section 2 itself to travel with all copies or substantial
+    portions, and requires any derivative work to remain subject to Section 2.
+    That is why LICENSE here is the complete upstream text, not an MIT excerpt,
+    and why this notice names the licence rather than calling it MIT.
+
+If you re-vendor or extend this port, keep LICENSE whole and keep Section 2
+flowing down. Do not relabel it MIT.
+
+What was ported (behaviour, not code)
+-------------------------------------
+Upstream is ESP32/Arduino firmware for the M5Stack Cardputer-ADV: platformio.ini,
+M5Cardputer, M5GFX on a 240x135 LCD, ES8311 codec over I2S, SdFat, and a bundled
+minimp3 decoder. NONE of that runs on the CardputerZero (Pi Zero 2 W, Debian,
+ALSA/ES8389, 53x14 fbcon). So, exactly as cz-eth took a text-mode subset of LAN
+Devil and cz-recon took only CV-Recon's curses front end, what is taken here is
+the BEHAVIOURAL MODEL, reimplemented in Python inside player.py:
+
+  include/recent_list.hpp        -> RecentList
+      MRU list, ONE entry per directory (sameDirectory compares the path prefix
+      before the last '/'), capacity-bounded. touch() updates in place when the
+      same file is already first, otherwise replaces the newest entry from that
+      same directory, else inserts at the front and drops the oldest when full.
+      Also removeAt / setPosition / compact (dedupe by directory, drop invalid).
+      Capacity 5, from cfg::kRecentCount.
+
+  include/bookmark_checkpoint.hpp -> BookmarkCheckpoint
+      Decides WHEN to persist a resume position, so the file is not rewritten on
+      every poll. Urgent on: track change, position moving backwards (a seek
+      back), entering paused, or reaching done/error. Otherwise at most once per
+      interval. attempted(now, saved) clears the dirty flag ONLY on success, so a
+      failed write is retried. Interval 10000 ms, from
+      cfg::kBookmarkSaveIntervalMs.
+
+  include/view_navigation.hpp    -> ViewNavigation
+      A navigation STACK plus a carousel picker overlay. show() resets to the
+      root for Browse/Playing, otherwise pops back to a view already on the
+      stack or pushes it. back() closes the picker first, then pops.
+      togglePicker() seeds the picker index from the current view; movePicker()
+      wraps modulo the view count; acceptPicker() shows the selection. Playback
+      is never interrupted by the carousel.
+
+  docs/ui-screens.md             -> the Recent row layout (name, resume time,
+      directory) and the carousel keys: V opens it, ',' and '/' move left/right,
+      ENTER opens, BACKSPACE returns.
+
+ADAPTATION: upstream's carousel has five views (Browse, Recent, Playing,
+Settings, System). This port carries THREE — Browse, Recent, Playing — because
+Settings and System were out of the agreed scope. The stack/picker logic is
+ported as-is; only the view list is shorter. Adding the other two later is a
+change to that list, not to the navigation logic.
+
+What was deliberately NOT taken
+-------------------------------
+The firmware itself, minimp3, the ES8311/I2S output path, SdFat, M5GFX, the
+bundled efontJA fonts, and the PNG screenshot generator. cmus remains the audio
+engine (it already ships every input plugin this image needs); a resume is a
+cmus seek, not a decoder change. Upstream's Settings/System screens, themes and
+battery/heap telemetry are also out of scope here.
+
+State on this image
+-------------------
+Recent entries and resume positions persist to ~/.cz-music/recent.json, written
+atomically (temp + os.replace) under the BookmarkCheckpoint policy above.
+CZ_MUSIC_STATE overrides the directory for tests. Upstream kept this on the SD
+card via its own storage layer; the JSON file is this port's equivalent.
+
+UNVERIFIED on the host
+----------------------
+cmus is not installed on the build workstation, so the exact `cmus-remote -C
+seek` argument form used for resume could not be exercised against a real cmus
+here. tests/cz-music.sh drives a stub remote and pins the command we send
+(`-C seek <seconds>`, deferred until the requested file is actually loaded); the
+seek itself must be confirmed on the device.
+
+What IS verified here: the list policy, the save policy, the navigation stack and
+carousel, resume deferral, persistence and malformed-state handling are all
+pinned by tests/cz-music.sh (97 assertions, mutation-tested — seven deliberate
+breaks each turn it red on the right assertion). The curses rendering was
+additionally smoke-driven in a pseudo-terminal at 53x14 during development
+(Browse draws, V opens the carousel with all three views, ',' and '/' move,
+ENTER opens, BACKSPACE returns, q exits 0); that pty run is a development check,
+not a tracked test, so re-run it manually after a UI change.
+
+Re-vendor / extend
+------------------
+  git ls-remote https://github.com/bigbag/cardputer_adv_player   # vs Commit above
+  # re-read include/recent_list.hpp, bookmark_checkpoint.hpp, view_navigation.hpp
+  # update the Commit line and the LICENSE hash here AND in tests/cz-music.sh
+  bash tests/cz-music.sh
