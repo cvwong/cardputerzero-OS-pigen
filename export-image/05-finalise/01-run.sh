@@ -162,6 +162,13 @@ gz)  ARCHIVE_OUT="${DEPLOY_DIR}/${ARCHIVE_FILENAME}${IMG_SUFFIX}.img.gz" ;;
 xz)  ARCHIVE_OUT="${DEPLOY_DIR}/${ARCHIVE_FILENAME}${IMG_SUFFIX}.img.xz" ;;
 esac
 if [ -n "$ARCHIVE_OUT" ] && [ -f "$ARCHIVE_OUT" ]; then
+	# Flush and drop the page cache first, then verify. Without this the check
+	# reads back the pages just written, which can be good in memory while the
+	# data on disk is bad: the 5.8 image passed this gate at build time and was
+	# corrupt on disk afterwards. This build runs as root, so drop_caches is
+	# available; if it is not, sync alone is better than nothing.
+	sync -f "$ARCHIVE_OUT" 2>/dev/null || sync "$ARCHIVE_OUT"
+	[ -w /proc/sys/vm/drop_caches ] && echo 3 > /proc/sys/vm/drop_caches || true
 	verified=1
 	case "$ARCHIVE_OUT" in
 	*.zip) unzip -tq "$ARCHIVE_OUT" >/dev/null 2>&1 || verified=0 ;;
