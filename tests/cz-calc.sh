@@ -213,6 +213,7 @@ print("ALIGNED", geo["top_btns_x"] + len(ns["TOP_BTNS"]) == geo["grid_left"] + n
 class Fake:
     def __init__(self, rows, cols):
         self.rows, self.cols, self.cells = rows, cols, {}
+        self.attrs = {}
 
     def getmaxyx(self):
         return self.rows, self.cols
@@ -230,11 +231,16 @@ class Fake:
             raise curses.error("line too long")
         for i, ch in enumerate(text):
             self.cells[(y, x + i)] = ch
+            self.attrs[(y, x + i)] = attr
+
+
+LAST = {}
 
 
 def render(state, rows=14, cols=53):
     scr = Fake(rows, cols)
     ns["draw"](scr, state)
+    LAST["scr"] = scr
     return ["".join(scr.cells.get((y, x), " ") for x in range(cols)).rstrip()
             for y in range(rows)]
 
@@ -272,6 +278,14 @@ print("LONG_FITS", len(screen_long[2].rstrip()) <= 53)
 # A 36x10 screen still draws without overflowing.
 screen36 = render(ns["new_state"](), 10, 36)
 print("SMALL_OK", len(screen36) == 10)
+# Keys must be bright text on the dark panel, never reverse video (a solid
+# white block, which on this console showed white digits on a white box).
+scr = LAST["scr"]
+rev = 0
+for (y, x), v in scr.attrs.items():
+    if scr.cells.get((y, x)) == "7" and (v & curses.A_REVERSE):
+        rev += 1
+print("KEYS_NOT_REVERSED", rev == 0)
 
 # Every glyph used must exist in the panel font (Lat15-Terminus 12x6). ÷ and ×
 # were confirmed present before being used; this keeps a later edit from
@@ -318,6 +332,7 @@ want "the buttons sit on their own row below it"          "BTN_ROW_ONLY True"
 want "the buttons and the keypad end on the same column"   "BTN_RIGHT 52 52"
 want "a long sum keeps its tail visible"                  "LONG_FITS True"
 want "a 36x10 screen draws without overflow"              "SMALL_OK True"
+want "the keys are not reverse video"                    "KEYS_NOT_REVERSED True"
 grep -q "^GLYPHS True " "$WORK/keypad.out" && ok "every glyph drawn exists in the panel font" \
     || bad "an unknown glyph reached the screen ($(grep GL $WORK/keypad.out | head -1))"
 grep -q "curses.error" "$WORK/keypad.out" && bad "a keypad screen overflowed" \

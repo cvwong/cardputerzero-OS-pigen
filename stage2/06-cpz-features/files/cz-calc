@@ -327,7 +327,9 @@ def draw(scr, state):
     if state["error"]:
         attr = curses.A_DIM
     put_line(scr, geo["display_row"], " " + line.ljust(room), attr)
-    put(scr, geo["btn_row"], geo["top_btns_x"], TOP_BTNS, curses.A_REVERSE)
+    # Plain white-on-black text, not A_REVERSE: reverse video paints a solid
+    # white block, which on this panel reads as white-on-white.
+    put(scr, geo["btn_row"], geo["top_btns_x"], TOP_BTNS, curses.A_BOLD)
 
     for r, row in enumerate(ROWS):
         y = geo["grid_top"] + r
@@ -335,7 +337,7 @@ def draw(scr, state):
         for cell in row:
             label = "[" + " " + cell + " " + "]" if len(cell) == 1 else \
                     "[" + cell + " ]"
-            put(scr, y, x, label, curses.A_REVERSE)
+            put(scr, y, x, label, curses.A_BOLD)
             x += CELL
 
     hint = "ENTER=equals  c=clear  /÷ *×  q=quit"
