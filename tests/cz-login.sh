@@ -113,7 +113,18 @@ class pam:
             self.conv = value
 
     def authenticate(self):
-        answers = self.conv(None, [(PAM_PROMPT_ECHO_OFF, "Password: ")])
+        # The real binding only invokes the conversation when it was given a
+        # CALLABLE OBJECT: it stores the pam_conv struct itself, so a bare
+        # function is accepted by set_item and then never called, and every
+        # password - including the right one - is refused. Reproducing that
+        # strictness here is what makes this test able to catch the bug it
+        # shipped with: with a plain function the stub refuses without ever
+        # seeing the password, exactly as pam_unix did on the device.
+        conv = self.conv
+        if conv is None or not hasattr(type(conv), "__call__") or \
+                isinstance(conv, type(lambda: 0)):
+            raise error("no conversation", 7)
+        answers = conv(None, [(PAM_PROMPT_ECHO_OFF, "Password: ")], None)
         if answers and answers[0] == "secret":
             return
         raise error("bad password", 7)

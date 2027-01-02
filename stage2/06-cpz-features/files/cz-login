@@ -118,17 +118,25 @@ def pam_authenticate(user, password, tty):
         session.set_item(PAM.PAM_TTY, tty)
         session.set_item(PAM.PAM_RHOST, "localhost")
 
-        def conv(_auth, queries):
-            # Only the password is ever answered. A prompt that is not asking
-            # for a secret gets an empty reply rather than a typed one, so the
-            # password cannot leak into an informational question.
-            reply = ["" for _ in queries]
-            for i, q in enumerate(queries):
-                if q[0] == PAM.PAM_PROMPT_ECHO_OFF:
-                    reply[i] = password
-            return reply
+        # The conversation must be a CALLABLE OBJECT, not a plain function.
+        # The binding stores the conv pointer in a struct pam_conv and, given a
+        # bare function, never actually invokes it: pam_unix then gets no
+        # answer, fails the authentication, and every password - including the
+        # right one - is reported as wrong. That is what this class fixes.
+        class Conversation:
+            def __init__(self, secret):
+                self.secret = secret
 
-        session.set_item(PAM.PAM_CONV, conv)
+            def __call__(self, _auth, queries, user_data=None):
+                # Only a secret prompt is answered. An informational question
+                # gets an empty reply, so the password cannot leak into it.
+                reply = ["" for _ in queries]
+                for i, q in enumerate(queries):
+                    if q[0] == PAM.PAM_PROMPT_ECHO_OFF:
+                        reply[i] = self.secret
+                return reply
+
+        session.set_item(PAM.PAM_CONV, Conversation(password))
         session.authenticate()
         session.acct_mgmt()
         ok = True
