@@ -43,6 +43,12 @@ grep -q "dup2(nullfd, STDOUT_FILENO)" "$SRC" \
 grep -q "CZ_MINICAM_DEBUG" "$SRC" \
     && ok "CZ_MINICAM_DEBUG keeps the streams for debugging" \
     || bad "no debug override"
+grep -q "capture_log" "$SRC" \
+    && ok "the app's own capture prints are debug-gated" \
+    || bad "capture prints go to the console unconditionally"
+grep -q 'fprintf(stderr, "cz-minicam: saved' "$SRC" \
+    && bad "the 'saved' line still prints unconditionally" \
+    || ok "no unconditional 'saved' print"
 
 # All three cz debs share version 0.1.0 across builds, and without --reinstall
 # apt skips a same-version package on the reused rootfs: images from 5.1 onward

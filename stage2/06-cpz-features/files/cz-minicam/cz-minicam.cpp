@@ -4,6 +4,7 @@
 #include <cerrno>
 #include <chrono>
 #include <csignal>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -471,26 +472,40 @@ std::string photo_path(const std::string &dir)
     return path;
 }
 
+// Capture-time diagnostics go to stderr only when debugging: cz-minicam runs
+// on the console, and any text it writes while the panel shows the viewfinder
+// overdraws the image. The on-screen status line already reports success or
+// failure.
+void capture_log(const char *fmt, ...)
+{
+    if (!debug_enabled())
+        return;
+    va_list ap;
+    va_start(ap, fmt);
+    std::vfprintf(stderr, fmt, ap);
+    va_end(ap);
+}
+
 bool capture_photo(const std::string &dir, int width, int height)
 {
     std::error_code ec;
     fs::create_directories(dir, ec);
     if (ec) {
-        std::fprintf(stderr, "cz-minicam: create %s: %s\n", dir.c_str(),
-                     ec.message().c_str());
+        capture_log("cz-minicam: create %s: %s\n", dir.c_str(),
+                    ec.message().c_str());
         return false;
     }
     std::string path = photo_path(dir);
     int rc = run_sync(still_command(path, width, height));
     if (rc != 0) {
-        std::fprintf(stderr, "cz-minicam: rpicam-still exited %d\n", rc);
+        capture_log("cz-minicam: rpicam-still exited %d\n", rc);
         return false;
     }
     if (access(path.c_str(), R_OK) != 0) {
-        std::fprintf(stderr, "cz-minicam: %s was not created\n", path.c_str());
+        capture_log("cz-minicam: %s was not created\n", path.c_str());
         return false;
     }
-    std::fprintf(stderr, "cz-minicam: saved %s\n", path.c_str());
+    capture_log("cz-minicam: saved %s\n", path.c_str());
     return true;
 }
 

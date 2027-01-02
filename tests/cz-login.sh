@@ -90,6 +90,17 @@ else
     ok "the failure message does not write a newline"
 fi
 grep -q 'FAIL_TEXT' "$LOGIN" && ok "a failure message exists" || bad "no failure message"
+# /bin/login chowns the tty to the user; su -l never does, so without this the
+# console stays root:tty 0600 and panel apps cannot switch the VT to graphics
+# mode - observed on the device as console text over the viewfinder.
+grep -q "def hand_over_tty" "$LOGIN" \
+    && ok "the tty is handed to the user at login" \
+    || bad "no tty handover (console stays root-owned)"
+grep -q "os.chown(os.ttyname(0)" "$LOGIN" \
+    && ok "the handover chowns the login tty" || bad "no tty chown"
+grep -q "hand_over_tty(user)" "$LOGIN" \
+    && ok "and it runs before the session starts" \
+    || bad "the handover is never called"
 
 echo "=== a real run under a pty, with a stub PAM ==="
 mkdir -p "$WORK/stub"

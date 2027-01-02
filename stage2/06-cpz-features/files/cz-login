@@ -134,6 +134,29 @@ def pam_authenticate(user, password, tty):
     return proc.returncode == 0
 
 
+def hand_over_tty(user):
+    """Give the login tty to the user, the way /bin/login does.
+
+    su -l never touches the terminal device: without this chown, /dev/tty1
+    stays root:tty 0600 after a cz-login session, and the panel apps that run
+    there (camera, photos) cannot KDSETMODE the console to graphics mode - so
+    the console stays in text mode and every byte written to it, including the
+    rpicam-vid startup log, paints over the framebuffer. Only done as root;
+    under tests (a pty owned by the developer) the chown is skipped.
+    """
+    if os.geteuid() != 0:
+        return
+    try:
+        import grp
+        import pwd
+        uid = pwd.getpwnam(user).pw_uid
+        gid = grp.getgrnam("tty").gr_gid
+        os.chown(os.ttyname(0), uid, gid)
+        os.chmod(os.ttyname(0), 0o600)
+    except (KeyError, OSError):
+        pass
+
+
 def finish(user, password):
     """Start the session as the user.
 
@@ -173,6 +196,7 @@ def main():
             return 1
         if verdict:
             os.write(0, b"\r\n")
+            hand_over_tty(user)
             finish(user, password)
             return 1                 # exec failed, so returning is an error
         # Carriage return plus erase-line, never a newline: the message replaces
