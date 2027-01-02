@@ -61,7 +61,7 @@ cd /tmp/cz-login-auth
 make
 DEB_ARCH=$(dpkg --print-architecture)
 make deb ARCH="$DEB_ARCH"
-apt-get install -y /tmp/cz-login-auth/build/cz-login-auth_*_"$DEB_ARCH".deb
+apt-get install -y --reinstall /tmp/cz-login-auth/build/cz-login-auth_*_"$DEB_ARCH".deb
 cd /
 rm -rf /tmp/cz-login-auth
 CHROOT
@@ -201,7 +201,7 @@ make
 make test
 DEB_ARCH=$(dpkg --print-architecture)
 make deb ARCH="$DEB_ARCH"
-apt-get install -y /tmp/cz-minicam/build/cz-minicam_*_"$DEB_ARCH".deb
+apt-get install -y --reinstall /tmp/cz-minicam/build/cz-minicam_*_"$DEB_ARCH".deb
 cd /
 rm -rf /tmp/cz-minicam
 CHROOT
@@ -228,7 +228,7 @@ make
 make test
 DEB_ARCH=$(dpkg --print-architecture)
 make deb ARCH="$DEB_ARCH"
-apt-get install -y /tmp/cz-photos/build/cz-photos_*_"$DEB_ARCH".deb
+apt-get install -y --reinstall /tmp/cz-photos/build/cz-photos_*_"$DEB_ARCH".deb
 cd /
 rm -rf /tmp/cz-photos
 CHROOT

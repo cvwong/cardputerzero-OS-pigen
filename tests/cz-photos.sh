@@ -51,6 +51,9 @@ grep -q 'make test' "$INSTALL" && ok "make test runs during the build" \
     || bad "the build does not run the host tests"
 grep -q 'cz-photos_\*_"$DEB_ARCH".deb' "$INSTALL" \
     && ok "the built deb is installed" || bad "the deb is not installed"
+grep -q -- '--reinstall /tmp/cz-photos' "$INSTALL" \
+    && ok "and it is force-reinstalled (same version, rebuilt binary)" \
+    || bad "without --reinstall apt keeps the first build's binary for ever"
 grep -q 'rm -rf /tmp/cz-photos' "$INSTALL" && ok "and the build tree is cleaned" \
     || bad "the build tree is left in the image"
 # The sibling include: cz-photos.cpp borrows the font/panel code from minicam.

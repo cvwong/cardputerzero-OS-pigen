@@ -282,7 +282,7 @@ grep -qE 'argv.*pass|getenv.*pass' "$H/cz-login-auth.c" \
     || ok "the password is never on argv or in the environment"
 grep -qF 'files/cz-login-auth/cz-login-auth.c' "$INSTALL" \
     && ok "the helper is built in the image" || bad "cz-login-auth is not built"
-grep -q 'apt-get install -y /tmp/cz-login-auth' "$INSTALL" \
+grep -q -- '--reinstall /tmp/cz-login-auth' "$INSTALL" \
     && ok "and its deb is installed" || bad "the helper deb is not installed"
 grep -q 'apt-get purge -y libpam0g-dev' "$HERE/../stage2/07-trim/01-run.sh" \
     && ok "07-trim purges the PAM headers" || bad "libpam0g-dev is not purged"

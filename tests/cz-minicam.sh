@@ -44,5 +44,16 @@ grep -q "CZ_MINICAM_DEBUG" "$SRC" \
     && ok "CZ_MINICAM_DEBUG keeps the streams for debugging" \
     || bad "no debug override"
 
+# All three cz debs share version 0.1.0 across builds, and without --reinstall
+# apt skips a same-version package on the reused rootfs: images from 5.1 onward
+# all shipped the FIRST cz-minicam build. The reinstall flag is what makes a
+# rebuilt binary actually land in the image.
+INSTALL="$HERE/../stage2/06-cpz-features/01-run.sh"
+for pkg in cz-minicam cz-photos cz-login-auth; do
+    grep -q -- "--reinstall /tmp/$pkg" "$INSTALL" \
+        && ok "$pkg is installed with --reinstall" \
+        || bad "$pkg would keep a stale binary on rebuild (no --reinstall)"
+done
+
 echo
 if [ "$fail" = 0 ]; then echo "CZ-MINICAM OK"; else echo "CZ-MINICAM PROBLEM"; exit 1; fi
