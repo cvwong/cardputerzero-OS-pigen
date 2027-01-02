@@ -49,6 +49,22 @@ install -D -m 0755 files/cz-issue "${ROOTFS_DIR}/usr/local/sbin/cz-issue"
 # of scrolling the panel and asking for the name again. Root-owned and 0755 --
 # it runs as root and handles passwords, so it must not be writable by the user.
 install -D -m 0755 files/cz-login "${ROOTFS_DIR}/usr/local/sbin/cz-login"
+# cz-login-auth performs the PAM check for cz-login in C, because the
+# python3-pam binding mis-frames the conversation on aarch64 and refuses a
+# correct password. Built here while the toolchain is present; 07-trim purges
+# it with the rest.
+install -d "${ROOTFS_DIR}/tmp/cz-login-auth"
+install -m 0644 files/cz-login-auth/cz-login-auth.c                files/cz-login-auth/Makefile                "${ROOTFS_DIR}/tmp/cz-login-auth/"
+install -m 0755 files/cz-login-auth/package-deb.sh                "${ROOTFS_DIR}/tmp/cz-login-auth/"
+on_chroot << 'CHROOT'
+cd /tmp/cz-login-auth
+make
+DEB_ARCH=$(dpkg --print-architecture)
+make deb ARCH="$DEB_ARCH"
+apt-get install -y /tmp/cz-login-auth/build/cz-login-auth_*_"$DEB_ARCH".deb
+cd /
+rm -rf /tmp/cz-login-auth
+CHROOT
 install -D -m 0644 files/cz-motd.sh "${ROOTFS_DIR}/etc/profile.d/cz-motd.sh"
 install -D -m 0644 files/motd      "${ROOTFS_DIR}/etc/motd"
 # Cache hygiene: a rootfs left over from an earlier build still carries the

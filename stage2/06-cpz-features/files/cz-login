@@ -29,10 +29,14 @@ import errno
 import os
 import signal
 import sys
+import subprocess
 import termios
 import time
 
-PAM_SERVICE = os.environ.get("CZ_LOGIN_PAM_SERVICE", "login")
+def auth_helper():
+    """The helper path, read at call time so CZ_LOGIN_AUTH can point the tests
+    at a stub without the import-time constant freezing it."""
+    return os.environ.get("CZ_LOGIN_AUTH", "/usr/local/sbin/cz-login-auth")
 MAX_TRIES = 3
 # Short enough that the message and the re-prompt fit one 53-column row: the
 # point is that the password line is replaced, not added to.
@@ -106,56 +110,28 @@ def read_password(fd):
 
 
 def pam_authenticate(user, password, tty):
-    """True when PAM accepts. None when the PAM binding is missing."""
+    """True when PAM accepts. Runs the check in the C helper, not the binding.
+
+    The python3-pam binding mis-frames the conversation's reply on aarch64: the
+    callback runs and answers with the password, but libpam receives it as a
+    failed conversation and pam_unix logs "conversation failed / could not
+    identify password", refusing a correct password. cz-login-auth does this one
+    step in C - the same call shape /bin/login uses - so the binding is out of
+    the security path entirely. The password travels over a pipe to the helper's
+    stdin, never on a command line or in the environment.
+    """
     try:
-        import PAM
-    except ImportError:
-        return None
-    session = PAM.pam()
-    session.start(PAM_SERVICE, user)
-    ok = False
-    try:
-        session.set_item(PAM.PAM_TTY, tty)
-        session.set_item(PAM.PAM_RHOST, "localhost")
-
-        # The conversation must be a CALLABLE OBJECT, not a plain function.
-        # The binding stores the conv pointer in a struct pam_conv and, given a
-        # bare function, never actually invokes it: pam_unix then gets no
-        # answer, fails the authentication, and every password - including the
-        # right one - is reported as wrong. That is what this class fixes.
-        class Conversation:
-            def __init__(self, secret):
-                self.secret = secret
-
-            def __call__(self, _auth, queries, user_data=None):
-                # Each query is (prompt_text, prompt_type) -- text FIRST. Reading
-                # it the other way round meant the echo-off test could never be
-                # true, so every reply was "" and pam_unix logged
-                # "conversation failed / could not identify password for [...]
-                # and refused even the right password. The type is the second
-                # element.
-                reply = ["" for _ in queries]
-                for i, query in enumerate(queries):
-                    try:
-                        prompt_type = query[1]
-                    except (IndexError, TypeError):
-                        prompt_type = None
-                    if prompt_type == PAM.PAM_PROMPT_ECHO_OFF:
-                        reply[i] = self.secret
-                return reply
-
-        session.set_item(PAM.PAM_CONV, Conversation(password))
-        session.authenticate()
-        session.acct_mgmt()
-        ok = True
-    except Exception:                            # noqa: BLE001 - refusal, not crash
-        ok = False
-    finally:
-        try:
-            session.end()
-        except Exception:                        # noqa: BLE001 - teardown
-            pass
-    return ok
+        proc = subprocess.run(
+            [auth_helper(), user],
+            input=(password + "\n").encode(),
+            capture_output=True,
+            timeout=30,
+        )
+    except FileNotFoundError:
+        return None                      # helper missing: refuse, never fall back
+    except subprocess.TimeoutExpired:
+        return False
+    return proc.returncode == 0
 
 
 def finish(user, password):
@@ -193,7 +169,7 @@ def main():
             return 1
         verdict = pam_authenticate(user, password, tty)
         if verdict is None:
-            os.write(0, b"\r\ncz-login: PAM binding missing, refusing login\r\n")
+            os.write(0, b"\r\ncz-login: helper missing, refusing login\r\n")
             return 1
         if verdict:
             os.write(0, b"\r\n")

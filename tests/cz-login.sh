@@ -40,13 +40,18 @@ grep -qF 'files/cz-login "${ROOTFS_DIR}/usr/local/sbin/cz-login"' "$INSTALL" \
 grep -qE 'install -D -m 0755 files/cz-login' "$INSTALL" \
     && ok "and installed 0755 root-owned (agetty's default)" \
     || bad "cz-login has the wrong mode"
-grep -q '^python3-pam$' "$PKGS" \
-    && ok "python3-pam is declared" || bad "python3-pam not declared"
+grep -q '^python3-pam$' "$PKGS" && bad "python3-pam is still declared (the binding is out of the auth path)" \
+    || ok "python3-pam is no longer required"
+grep -q '^libpam0g-dev$' "$PKGS" \
+    && ok "libpam0g-dev is declared for the C helper's headers" \
+    || bad "libpam0g-dev not declared"
 grep -q 'libpam0g' "$INSTALL" || true
 # The whole point: authentication must go through PAM, never a hand-written
 # comparison of /etc/shadow.
-grep -q "import PAM" "$LOGIN" && ok "authentication uses PAM" \
-    || bad "cz-login does not use PAM"
+grep -q "cz-login-auth" "$LOGIN" && ok "authentication uses the C PAM helper" \
+    || bad "cz-login does not call cz-login-auth"
+grep -q "import PAM" "$LOGIN" && bad "cz-login still uses the python3-pam binding" \
+    || ok "the python3-pam binding is gone from cz-login"
 # A mention in a comment explains the design; what must not exist is code that
 # opens the password file or hashes against it.
 # Strip the module docstring first: it explains what the program does NOT do,
@@ -75,9 +80,9 @@ else
 fi
 # A refusal must be the answer when PAM is missing, not a fallback that lets
 # anyone in.
-grep -q "PAM binding missing, refusing login" "$LOGIN" \
-    && ok "a missing PAM binding refuses the login" \
-    || bad "no refusal path for a missing PAM binding"
+grep -q "helper missing" "$LOGIN" \
+    && ok "a missing helper refuses the login" \
+    || bad "no refusal path for a missing helper"
 # The failure must not write a newline before redrawing.
 if grep -q 'b"\\r\\n".*FAIL_TEXT' "$LOGIN"; then
     bad "the failure writes a newline, which is exactly the scrolling bug"
@@ -88,56 +93,17 @@ grep -q 'FAIL_TEXT' "$LOGIN" && ok "a failure message exists" || bad "no failure
 
 echo "=== a real run under a pty, with a stub PAM ==="
 mkdir -p "$WORK/stub"
-cat > "$WORK/stub/PAM.py" <<'PY'
-PAM_PROMPT_ECHO_OFF = 1
-PAM_PROMPT_ECHO_ON = 2
-PAM_TTY = 3
-PAM_RHOST = 4
-PAM_CONV = 5
-PAM_MAXTRIES = 6
-
-
-class error(Exception):
-    pass
-
-
-class pam:
-    def __init__(self):
-        self.conv = None
-
-    def start(self, service, user):
-        self.user = user
-
-    def set_item(self, item, value):
-        if item == PAM_CONV:
-            self.conv = value
-
-    def authenticate(self):
-        # The real binding only invokes the conversation when it was given a
-        # CALLABLE OBJECT: it stores the pam_conv struct itself, so a bare
-        # function is accepted by set_item and then never called, and every
-        # password - including the right one - is refused. Reproducing that
-        # strictness here is what makes this test able to catch the bug it
-        # shipped with: with a plain function the stub refuses without ever
-        # seeing the password, exactly as pam_unix did on the device.
-        conv = self.conv
-        if conv is None or not hasattr(type(conv), "__call__") or \
-                isinstance(conv, type(lambda: 0)):
-            raise error("no conversation", 7)
-        # pambind hands over (prompt_text, prompt_type) -- text first. The stub
-        # used to pass them the other way round, which matched the broken code
-        # it was meant to catch and let the bug through.
-        answers = conv(None, [("Password: ", PAM_PROMPT_ECHO_OFF)], None)
-        if answers and answers[0] == "secret":
-            return
-        raise error("bad password", 7)
-
-    def acct_mgmt(self):
-        return
-
-    def end(self):
-        return
-PY
+cat > "$WORK/stub/cz-login-auth" <<'SH'
+#!/bin/sh
+# Stub for the C PAM helper: accepts "secret" and records the username it was
+# called with, so the pty test proves cz-login passes the right name and pipes
+# the password.
+printf '%s
+' "$1" > "$WORK/auth.user"
+IFS= read -r pw
+[ "$pw" = "secret" ] && exit 0 || exit 1
+SH
+chmod +x "$WORK/stub/cz-login-auth"
 cat > "$WORK/stub/su" <<SH
 #!/bin/sh
 printf '%s\n' "\$@" > "$WORK/su.args"
@@ -162,8 +128,8 @@ except ImportError:
     raise SystemExit(0)
 
 COLS, ROWS = 53, 14
-env = dict(os.environ, PYTHONPATH=work + "/stub", TERM="xterm",
-           COLUMNS=str(COLS), LINES=str(ROWS), LC_ALL="C.UTF-8")
+env = dict(os.environ, CZ_LOGIN_AUTH=work + "/stub/cz-login-auth",
+           TERM="xterm", COLUMNS=str(COLS), LINES=str(ROWS), LC_ALL="C.UTF-8")
 env["PATH"] = work + "/stub:" + env["PATH"]
 
 screen = pyte.Screen(COLS, ROWS)
@@ -298,6 +264,28 @@ else
         && ok "an empty password never reaches su" \
         || bad "an empty password logged in"
 fi
+
+echo "=== the C helper ==="
+H="$HERE/../stage2/06-cpz-features/files/cz-login-auth"
+[ -s "$H/cz-login-auth.c" ] && ok "cz-login-auth.c is present" || bad "cz-login-auth.c missing"
+grep -q 'pam_start("login"' "$H/cz-login-auth.c" \
+    && ok "the helper uses PAM's login stack" || bad "the helper does not use the login stack"
+grep -q 'PAM_PROMPT_ECHO_OFF' "$H/cz-login-auth.c" \
+    && ok "and answers only the secret prompt" || bad "the helper answers every prompt"
+grep -q 'strdup' "$H/cz-login-auth.c" \
+    && ok "the reply is allocated per response" || bad "the reply is not allocated"
+# The helper must never see the password on argv or in the environment: only on stdin.
+grep -q 'fgets(g_password' "$H/cz-login-auth.c" \
+    && ok "the password is read from stdin" || bad "the password is not read from stdin"
+grep -qE 'argv.*pass|getenv.*pass' "$H/cz-login-auth.c" \
+    && bad "the password could come from argv/env" \
+    || ok "the password is never on argv or in the environment"
+grep -qF 'files/cz-login-auth/cz-login-auth.c' "$INSTALL" \
+    && ok "the helper is built in the image" || bad "cz-login-auth is not built"
+grep -q 'apt-get install -y /tmp/cz-login-auth' "$INSTALL" \
+    && ok "and its deb is installed" || bad "the helper deb is not installed"
+grep -q 'apt-get purge -y libpam0g-dev' "$HERE/../stage2/07-trim/01-run.sh" \
+    && ok "07-trim purges the PAM headers" || bad "libpam0g-dev is not purged"
 
 echo
 if [ "$fail" = 0 ]; then echo "CZ-LOGIN OK"; else echo "CZ-LOGIN PROBLEM"; exit 1; fi

@@ -302,12 +302,31 @@ if debugfs -R "stat usr/local/bin/cz-photos" "$TMPDIR/root.ext4" 2>/dev/null \
 else
     fail "cz-photos binary MISSING at /usr/local/bin/cz-photos"
 fi
+# cz-login-auth is the C PAM helper cz-login uses; without it the login screen
+# refuses every password ("helper missing"). Both the package and the binary
+# must be present, and the helper must be where cz-login looks for it.
+if grep -q '^Package: cz-login-auth$' "$TMPDIR/dpkg_status"; then
+    pass "cz-login-auth installed"
+else
+    fail "cz-login-auth NOT installed (the PAM helper was not built/installed)"
+fi
+if debugfs -R "stat usr/local/sbin/cz-login-auth" "$TMPDIR/root.ext4" 2>/dev/null \
+    | grep -q 'Type: regular'; then
+    pass "cz-login-auth binary present"
+else
+    fail "cz-login-auth binary MISSING at /usr/local/sbin/cz-login-auth"
+fi
 # The header package is build-only: 07-trim purges the toolchain, and leaving
 # -dev on the image would cost ~1 MB for headers nothing links against.
 if grep -q '^Package: libjpeg62-turbo-dev$' "$TMPDIR/dpkg_status"; then
     fail "libjpeg62-turbo-dev is still installed (build-only, 07-trim should purge it)"
 else
     pass "libjpeg62-turbo-dev purged"
+fi
+if grep -q '^Package: libpam0g-dev$' "$TMPDIR/dpkg_status"; then
+    fail "libpam0g-dev is still installed (build-only, 07-trim should purge it)"
+else
+    pass "libpam0g-dev purged"
 fi
 set -e
 

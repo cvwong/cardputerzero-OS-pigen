@@ -26,11 +26,12 @@ message appears on that row, then after about a second the row is cleared and
 
 Authentication is PAM's `login` stack, the same one `/bin/login` uses, so
 `pam_faildelay`, `pam_nologin`, `pam_unix` and the account/session stacks all
-still apply. The conversation is passed as a **callable object** (the binding stores the
-`pam_conv` struct and will not invoke a bare function), and each query it
-receives is `(prompt_text, prompt_type)` — text first. Reading the type from
-element 0 never matches, so the reply is empty and `pam_unix` logs
-`conversation failed` then refuses every password, including the correct one. After PAM accepts, the session is started with `su -l`, which
+still apply. The authentication step itself runs in a small C helper,
+`/usr/local/sbin/cz-login-auth`: the python3-pam binding was found to mis-frame
+the conversation's reply on aarch64 (libpam logs `conversation failed` even
+when the callback answers correctly), so that call is done in C, the same shape
+`/bin/login` uses, and the binding is out of the security path. The password
+reaches the helper over a pipe on its stdin, never on a command line. After PAM accepts, the session is started with `su -l`, which
 applies the `su` stack (its `pam_rootok` is sufficient, so no second password
 prompt) and execs the shell as the user. `cz-login` never reads `/etc/shadow`
 and implements no password comparison of its own.

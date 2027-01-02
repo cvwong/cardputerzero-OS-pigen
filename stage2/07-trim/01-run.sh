@@ -10,6 +10,9 @@ apt-get autoremove --purge -y
 # package. Purge it here: the runtime libjpeg62-turbo stays (rpicam-apps
 # depends on it), only the headers and static library go.
 apt-get purge -y libjpeg62-turbo-dev || true
+# libpam0g-dev is likewise build-only (headers for cz-login-auth) and listed in
+# 00-packages, so it is manual and autoremove will not touch it.
+apt-get purge -y libpam0g-dev || true
 
 # Kernel headers were only needed to build the stage-05 display module.
 dpkg-query -W -f='${Package}\n' 'linux-headers-*' 2>/dev/null | xargs -r apt-get purge -y || true
