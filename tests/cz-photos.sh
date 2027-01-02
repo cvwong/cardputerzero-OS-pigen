@@ -59,6 +59,15 @@ grep -q 'files/cz-minicam/cz-minicam-core.hpp' "$INSTALL" \
     || bad "cz-photos would fail to compile: no cz-minicam-core.hpp"
 grep -q 'libjpeg62-turbo-dev' "$PKGS" \
     && ok "libjpeg headers are declared" || bad "libjpeg62-turbo-dev not declared"
+# Declaring it in 00-packages marks it MANUAL, and autoremove never removes a
+# manual package: 07-trim has to purge it explicitly or 781 KB of headers ship
+# in a console image that has no compiler.
+TRIM="$REPO/stage2/07-trim/01-run.sh"
+grep -q 'apt-get purge -y libjpeg62-turbo-dev' "$TRIM" \
+    && ok "07-trim purges the build-only header package" \
+    || bad "07-trim leaves libjpeg62-turbo-dev installed (it is marked manual)"
+grep -q 'libjpeg62-turbo$' "$TRIM" && bad "07-trim purges the libjpeg runtime too" \
+    || ok "07-trim keeps the libjpeg runtime"
 grep -q 'libjpeg62-turbo' "$SRC/package-deb.sh" \
     && ok "the deb depends on the libjpeg runtime" || bad "deb missing libjpeg runtime"
 # The runtime must be sane: the header package is build-only and must be gone

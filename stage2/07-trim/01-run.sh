@@ -5,6 +5,12 @@ on_chroot << 'EOF'
 # Drop orphaned dependencies of the purged toolchain (gcc/g++/cpp/make/libc-dev...)
 apt-get autoremove --purge -y
 
+# libjpeg62-turbo-dev is declared in stage2/06's package list so cz-photos can
+# compile, which marks it manual - and autoremove never touches a manual
+# package. Purge it here: the runtime libjpeg62-turbo stays (rpicam-apps
+# depends on it), only the headers and static library go.
+apt-get purge -y libjpeg62-turbo-dev || true
+
 # Kernel headers were only needed to build the stage-05 display module.
 dpkg-query -W -f='${Package}\n' 'linux-headers-*' 2>/dev/null | xargs -r apt-get purge -y || true
 apt-get autoremove --purge -y
