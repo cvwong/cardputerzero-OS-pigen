@@ -45,6 +45,30 @@ void handle_signal(int)
     g_stop = 1;
 }
 
+bool debug_enabled()
+{
+    const char *v = std::getenv("CZ_MINICAM_DEBUG");
+    return v && *v;
+}
+
+// A camera child's log text would land on the console and overdraw the panel:
+// rpicam-vid announces its stream configuration on stderr at startup, and
+// rpicam-still prints progress on both streams during capture. Both inherit
+// this process's terminal, so route their output to /dev/null. With
+// CZ_MINICAM_DEBUG set the streams are kept, for debugging over SSH.
+void silence_child_output()
+{
+    if (debug_enabled())
+        return;
+    int nullfd = open("/dev/null", O_WRONLY);
+    if (nullfd < 0)
+        return;
+    if (dup2(nullfd, STDERR_FILENO) < 0)
+        std::fprintf(stderr, "cz-minicam: dup2 stderr: %s\n",
+                     std::strerror(errno));
+    close(nullfd);
+}
+
 std::string env_string(const char *name)
 {
     const char *v = std::getenv(name);
@@ -339,6 +363,7 @@ public:
                 _exit(127);
             close(p[0]);
             close(p[1]);
+            silence_child_output();
             std::vector<char *> argv = make_argv(args);
             execvp(argv[0], argv.data());
             std::fprintf(stderr, "cz-minicam: exec %s: %s\n", argv[0],
@@ -398,6 +423,16 @@ int run_sync(const std::vector<std::string> &args)
     if (pid < 0)
         return -1;
     if (pid == 0) {
+        // rpicam-still writes the JPEG to a file, so stdout is unused here;
+        // silence it too or its banner lands on the panel mid-capture.
+        silence_child_output();
+        if (!debug_enabled()) {
+            int nullfd = open("/dev/null", O_WRONLY);
+            if (nullfd >= 0) {
+                dup2(nullfd, STDOUT_FILENO);
+                close(nullfd);
+            }
+        }
         std::vector<char *> argv = make_argv(args);
         execvp(argv[0], argv.data());
         std::fprintf(stderr, "cz-minicam: exec %s: %s\n", argv[0],
