@@ -337,7 +337,7 @@ m_notes() {
 # console and restores it on exit, so a "press any key" step would be redundant.
 m_camera() {
     menu CAMERA main \
-      "Shoot"  'if cz-camera-present; then !cz-camera; else echo "No camera detected"; sleep 2; fi' \
+      "Shoot"  '!if cz-camera-present; then cz-camera; else echo "No camera detected"; sleep 2; fi' \
       "Photos" '!cz-photos'
 }
 

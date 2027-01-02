@@ -168,7 +168,7 @@ m_notes() {
 # which carries the reasoning for the submenu and the gallery).
 m_camera() {
     menu CAMERA main \
-      "Shoot"  'if cz-camera-present; then !cz-camera; else echo "No camera detected"; sleep 2; fi' \
+      "Shoot"  '!if cz-camera-present; then cz-camera; else echo "No camera detected"; sleep 2; fi' \
       "Photos" '!cz-photos'
 }
 

@@ -170,6 +170,11 @@ for m in "$SRC" "$HERE/../stage2/06-cpz-features/files/cz-menu"; do
         || { cam=1; echo "  !! $(basename "$m"): no m_camera submenu"; }
     grep -q '"Shoot".*cz-camera' "$m" \
         || { cam=1; echo "  !! $(basename "$m"): Camera submenu has no Shoot row"; }
+    # The '!' no-pause marker must lead the whole command string: menu() only
+    # strips it from the start, and a mid-string '!cz-camera' makes bash look
+    # for a command literally named "!cz-camera".
+    grep -q '"Shoot"  '"'"'!if cz-camera-present' "$m" \
+        || { cam=1; echo "  !! $(basename "$m"): Shoot's ! marker is not at the start"; }
     grep -q '"Photos".*cz-photos' "$m" \
         || { cam=1; echo "  !! $(basename "$m"): Camera submenu has no Photos row"; }
     grep -q 'cz-camera-present' "$m" \
