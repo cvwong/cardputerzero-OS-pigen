@@ -128,11 +128,19 @@ def pam_authenticate(user, password, tty):
                 self.secret = secret
 
             def __call__(self, _auth, queries, user_data=None):
-                # Only a secret prompt is answered. An informational question
-                # gets an empty reply, so the password cannot leak into it.
+                # Each query is (prompt_text, prompt_type) -- text FIRST. Reading
+                # it the other way round meant the echo-off test could never be
+                # true, so every reply was "" and pam_unix logged
+                # "conversation failed / could not identify password for [...]
+                # and refused even the right password. The type is the second
+                # element.
                 reply = ["" for _ in queries]
-                for i, q in enumerate(queries):
-                    if q[0] == PAM.PAM_PROMPT_ECHO_OFF:
+                for i, query in enumerate(queries):
+                    try:
+                        prompt_type = query[1]
+                    except (IndexError, TypeError):
+                        prompt_type = None
+                    if prompt_type == PAM.PAM_PROMPT_ECHO_OFF:
                         reply[i] = self.secret
                 return reply
 

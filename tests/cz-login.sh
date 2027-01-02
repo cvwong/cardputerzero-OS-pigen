@@ -124,7 +124,10 @@ class pam:
         if conv is None or not hasattr(type(conv), "__call__") or \
                 isinstance(conv, type(lambda: 0)):
             raise error("no conversation", 7)
-        answers = conv(None, [(PAM_PROMPT_ECHO_OFF, "Password: ")], None)
+        # pambind hands over (prompt_text, prompt_type) -- text first. The stub
+        # used to pass them the other way round, which matched the broken code
+        # it was meant to catch and let the bug through.
+        answers = conv(None, [("Password: ", PAM_PROMPT_ECHO_OFF)], None)
         if answers and answers[0] == "secret":
             return
         raise error("bad password", 7)
