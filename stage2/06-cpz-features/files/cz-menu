@@ -177,7 +177,7 @@ m_system() {
       "Audio"         '!m_audio' \
       "Display"       '!m_display' \
       "Hostname"        'cz-hostname' \
-      "Calculator"      'cz-calc' \
+      "CLI"             '!clear; tmux -f /etc/cz-tmux.conf new-session -A -s main' \
       "IR"              '!m_ir' \
       "Power"         '!m_power'
 }
@@ -222,8 +222,8 @@ need() {
 
 while :; do
     hdr "CARDPUTER ZERO" main
-    echo ' 1 Photo       6 System'
-    echo ' 2 Music       7 CLI'
+    echo ' 1 Photo       6 Calculator'
+    echo ' 2 Music       7 System'
     echo ' 3 News        8 Network'
     echo ' 4 Notes       9 Files'
     echo ' 5 Calendar    0 Logout'
@@ -234,8 +234,8 @@ while :; do
       3) need newsboat && cz-news ;;
       4) m_notes ;;
       5) need cz-cal && cz-cal; m_cal ;;
-      6) m_system ;;
-      7) clear; tmux -f /etc/cz-tmux.conf new-session -A -s main ;;
+      6) need cz-calc && cz-calc ;;
+      7) m_system ;;
       8) m_network ;;
       9) need cz-files && cz-files ;;
       0) do_logout ;;

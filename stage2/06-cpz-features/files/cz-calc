@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""cz-calc — keypad calculator for the panel console (System -> Calculator).
+"""cz-calc — keypad calculator for the panel console (main menu key 6).
 
 On a console it draws a fixed ASCII keypad and reacts to single keypresses:
 

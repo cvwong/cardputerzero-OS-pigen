@@ -26,8 +26,8 @@ link's metric to 900, so WiFi (600) wins whenever it is up. `dji4g route add`
 still installs its explicit metric-50 route when 4G is wanted.
 | 4 | Notes — Pocket Notes (notes + todo, `cz-pocket`) and voice recorder (`cz-record`) |
 | 5 | Calendar — opens `cz-cal` directly (month grid, events from `~/calendar/*.ics`); ESC lands in its submenu |
-| 6 | System — audio, display, screen timeout, hostname, calculator, IR (`cz-ir`), power |
-| 7 | CLI — tmux session; `Alt+B` returns to the launcher |
+| 6 | Calculator (`cz-calc`) — keypad on the panel, line REPL when piped |
+| 7 | System — audio, display, screen timeout, hostname, CLI (tmux; `Alt+B` returns), IR (`cz-ir`), power |
 | 8 | Network — WiFi, wired Ethernet tool, Net Recon, SSH client, DJI 4G dongle |
 | 9 | Files — web-based file transfer over WiFi only, server on demand, folder browsing on the panel (`cz-files`) |
 | 0 | Logout |

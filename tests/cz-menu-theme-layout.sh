@@ -143,9 +143,9 @@ echo "  rendered=[$(echo $rendered | tr -s ' ')] dispatched=[$(echo $dispatched 
 # after the WiFi/Recorder swap still reported LAYOUT OK. So pair each rendered
 # label with a marker that must appear in the command its key dispatches.
 declare -A EXPECT=( [Photo]=m_camera [Music]=cz-music [News]=cz-news
-                    [Notes]=m_notes [System]=m_system
+                    [Notes]=m_notes [Calculator]=cz-calc
                     [Calendar]=cz-cal
-                    [CLI]=tmux [Network]=m_network [Files]=cz-files [Logout]=do_logout )
+                    [System]=m_system [Network]=m_network [Files]=cz-files [Logout]=do_logout )
 CASELINES=$(grep -E '^      [0-9]\)' "$SRC" | sed 's/^      //')
 pair=0
 while read -r key label; do
@@ -208,12 +208,15 @@ grep -qE '^      d\|D\) need dji4ghub && dji4ghub compact' "$SRC" \
 grep -q 'DJI4GHUB_LAUNCHER' "$SRC" \
     || { dj=1; echo "  !! launcher lacks the DJI4GHUB_LAUNCHER marker"; }
 echo "DJI 4G is a NETWORK entry and no longer a main-screen key: $([ $dj = 0 ] && echo OK || echo FAIL)"
-# SSH and Calculator live in submenus (Network / System), so the main screen
-# is untouched. Pin both entries and their dispatch in BOTH menus: the plain
-# fallback must stay in step with the themed default.
+# SSH lives in Network; CLI lives in System, taking the slot Calculator vacated
+# when it moved out to main-screen key 6. Pin the entries and their dispatch in
+# BOTH menus: the plain fallback must stay in step with the themed default.
 sc=0
 case "$net_s" in *"SSH"*) ;; *) sc=1; echo "  !! NETWORK submenu lost the SSH entry";; esac
-case "$sys_s" in *"Calculator"*) ;; *) sc=1; echo "  !! SYSTEM submenu lost the Calculator entry";; esac
+case "$sys_s" in *"CLI"*) ;; *) sc=1; echo "  !! SYSTEM submenu lost the CLI entry";; esac
+# Calculator must have LEFT System, not been copied. System renders at 13 rows
+# already, so leaving it in while adding CLI would overflow the panel.
+case "$sys_s" in *"Calculator"*) sc=1; echo "  !! Calculator is still in SYSTEM - it moved to main key 6";; esac
 case "$sys_s" in *" IR"*) ;; *) sc=1; echo "  !! SYSTEM submenu has no IR entry";; esac
 # Key 5 opens the calendar itself, and ESC from it lands in the Calendar
 # submenu: the dispatch must run cz-cal and then enter m_cal, in both menus.
@@ -228,12 +231,25 @@ echo "key 5 opens the calendar, ESC lands in its submenu: $([ $cal = 0 ] && echo
 for m in "$SRC" "$HERE/../stage2/06-cpz-features/files/cz-menu"; do
     grep -q "\"SSH\"[[:space:]]*'cz-ssh'" "$m" \
         || { sc=1; echo "  !! $(basename "$m"): SSH entry does not dispatch cz-ssh"; }
-    grep -q "\"Calculator\"[[:space:]]*'cz-calc'" "$m" \
-        || { sc=1; echo "  !! $(basename "$m"): Calculator entry does not dispatch cz-calc"; }
+    grep -q "\"CLI\"[[:space:]]*'!clear; tmux" "$m" \
+        || { sc=1; echo "  !! $(basename "$m"): CLI entry does not dispatch tmux"; }
     grep -q "\"IR\"[[:space:]]*'!m_ir'" "$m" \
         || { sc=1; echo "  !! $(basename "$m"): IR entry does not open m_ir"; }
 done
-echo "SSH/Calculator entries present and dispatched in both menus: $([ $sc = 0 ] && echo OK || echo FAIL)"
+echo "SSH/CLI entries present and dispatched in both menus: $([ $sc = 0 ] && echo OK || echo FAIL)"
+# Calculator was promoted to main key 6 and System pushed to 7. Pin both arms in
+# BOTH menus, and that the old key-7 tmux arm is gone rather than left behind.
+calc6=0
+for m in "$SRC" "$HERE/../stage2/06-cpz-features/files/cz-menu"; do
+    bn=$(basename "$m")
+    grep -q '^      6) need cz-calc && cz-calc ;;' "$m" \
+        || { calc6=1; echo "  !! $bn: key 6 does not run cz-calc"; }
+    grep -q '^      7) m_system ;;' "$m" \
+        || { calc6=1; echo "  !! $bn: key 7 does not open the System submenu"; }
+    grep -q '^      7) clear; tmux' "$m" \
+        && { calc6=1; echo "  !! $bn: key 7 still launches tmux directly"; }
+done
+echo "key 6 Calculator, key 7 System, in both menus: $([ $calc6 = 0 ] && echo OK || echo FAIL)"
 # Key 4 opens a Notes submenu: Pocket Notes (the vendored pocket-note app, via
 # cz-pocket) and the Recorder. Pin both entries plus the key-4 dispatch in BOTH
 # menus. A relocated entry is easy to drop or to leave pointing at the old
@@ -255,4 +271,4 @@ for m in "$SRC" "$HERE/../stage2/06-cpz-features/files/cz-menu"; do
 done
 echo "Notes submenu entries present and dispatched in both menus: $([ $nsub = 0 ] && echo OK || echo FAIL)"
 echo
-if [ "$a" = 0 ] && [ "$b" = 0 ] && [ "$s" = 0 ] && [ "$d" = 0 ] && [ "$c" = 0 ] && [ "$n" = 0 ] && [ "$e" = 0 ] && [ "$nt" = 0 ] && [ "$beh" = 0 ] && [ "$st" = 0 ] && [ "$bind" = 0 ] && [ "$sig" = 0 ] && [ "$pair" = 0 ] && [ "$dj" = 0 ] && [ "$sc" = 0 ] && [ "$nsub" = 0 ] && [ "$cal" = 0 ]; then echo "LAYOUT OK"; else echo "LAYOUT PROBLEM"; exit 1; fi
+if [ "$a" = 0 ] && [ "$b" = 0 ] && [ "$s" = 0 ] && [ "$d" = 0 ] && [ "$c" = 0 ] && [ "$n" = 0 ] && [ "$e" = 0 ] && [ "$nt" = 0 ] && [ "$beh" = 0 ] && [ "$st" = 0 ] && [ "$bind" = 0 ] && [ "$sig" = 0 ] && [ "$pair" = 0 ] && [ "$dj" = 0 ] && [ "$sc" = 0 ] && [ "$nsub" = 0 ] && [ "$cal" = 0 ] && [ "$calc6" = 0 ]; then echo "LAYOUT OK"; else echo "LAYOUT PROBLEM"; exit 1; fi

@@ -48,8 +48,8 @@ SSH logins are unchanged: only `getty@tty1` passes `-l`, so sshd still uses
 | `3` | News | `cz-news` (newsboat) — `add` / `check` / `list` subcommands |
 | `4` | Notes submenu | Pocket Notes (notes + todo), voice recorder |
 | `5` | Calendar | `cz-cal` opens immediately; leaving it lands in the Calendar submenu |
-| `6` | System submenu | audio, display, timeout, hostname, calculator, IR, power |
-| `7` | CLI | tmux session `main` (`/etc/cz-tmux.conf`) |
+| `6` | Calculator | `cz-calc` — keypad on the panel, line REPL when piped |
+| `7` | System submenu | audio, display, timeout, hostname, CLI, IR, power |
 | `8` | Network submenu | WiFi, Eth Tool, Net Recon, SSH, DJI 4G |
 | `9` | Files | `cz-files` (web transfer over WiFi only, gated by login session) |
 | `0` | Logout | confirm `y/N`, then ends the session (bottom right of the main screen) |
@@ -136,7 +136,7 @@ stdlib Python curses. In-app keys:
 | `t` | Jump back to today |
 | `ESC` / `q` | Quit back to the Calendar submenu |
 
-### `6` → IR
+### `7` → IR
 
 Open it with System (`6`) → item `6` (`IR`).
 
@@ -150,7 +150,7 @@ Open it with System (`6`) → item `6` (`IR`).
 | `6` | All protocols |
 | `0` | Back |
 
-### `6` System
+### `7` System
 
 | Key | Function |
 |-----|----------|
@@ -158,12 +158,12 @@ Open it with System (`6`) → item `6` (`IR`).
 | `2` | Display submenu |
 | `3` | Screen timeout picker |
 | `4` | Hostname (type a new name + ENTER; blank = back) |
-| `5` | Calculator (`cz-calc`) — keypad on the panel, line REPL when piped |
+| `5` | CLI — tmux session `main` (`/etc/cz-tmux.conf`); `Alt+B` returns here |
 | `6` | IR submenu |
 | `7` | Power submenu |
 | `0` | Back |
 
-#### `6` → `1` Audio
+#### `7` → `1` Audio
 
 | Key | Function |
 |-----|----------|
@@ -174,7 +174,7 @@ Open it with System (`6`) → item `6` (`IR`).
 | `5` | Save levels (persists across reboot) |
 | `0` | Back |
 
-#### `6` → `2` Display
+#### `7` → `2` Display
 
 | Key | Function |
 |-----|----------|
@@ -183,7 +183,7 @@ Open it with System (`6`) → item `6` (`IR`).
 | `3` | Output: monitor (tty2) |
 | `4` | Output: panel (tty1) |
 
-#### `6` → `5` Calculator
+### `6` Calculator
 
 A keypad on the panel rather than a typed expression:
 
@@ -232,7 +232,7 @@ Piped (no tty) it falls back to the older line REPL (`> 2+3`), which is what
 the test suite drives.
 | `0` | Back |
 
-#### `6` → `3` Screen timeout
+#### `7` → `3` Screen timeout
 
 | Key | Function |
 |-----|----------|
@@ -244,7 +244,7 @@ the test suite drives.
 
 The current setting is marked `(current)` and moves immediately on selection.
 
-#### `6` → `7` Power
+#### `7` → `7` Power
 
 | Key | Function |
 |-----|----------|
@@ -460,7 +460,7 @@ listen on other interfaces or on loopback. With no WiFi interface up the server
 refuses to start and the panel shows **No WiFi** with the reason, rather than
 handing out a URL nothing can reach.
 
-### `7` CLI (tmux)
+### `7` → `5` CLI (tmux)
 
 | Key | Action |
 |-----|--------|
@@ -499,7 +499,7 @@ Same digit keys and submenus, including DJI 4G as the fifth Network entry,
 with two differences:
 
 - System has no Screen timeout row: `1` Audio, `2` Display, `3` Hostname,
-  `4` Calculator, `5` IR, `6` Power.
+  `4` CLI, `5` IR, `6` Power.
 - No standby / screen blanking.
 
 Both menus carry the same Photo submenu (`1` Camera, `2` Photos).
