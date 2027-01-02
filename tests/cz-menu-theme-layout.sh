@@ -142,7 +142,7 @@ echo "  rendered=[$(echo $rendered | tr -s ' ')] dispatched=[$(echo $dispatched 
 # lies about what each key does. Verified blind - reverting only key 4's action
 # after the WiFi/Recorder swap still reported LAYOUT OK. So pair each rendered
 # label with a marker that must appear in the command its key dispatches.
-declare -A EXPECT=( [Camera]=m_camera [Music]=cz-music [News]=cz-news
+declare -A EXPECT=( [Photo]=m_camera [Music]=cz-music [News]=cz-news
                     [Notes]=m_notes [System]=m_system
                     [Calendar]=cz-cal
                     [CLI]=tmux [Network]=m_network [Files]=cz-files [Logout]=do_logout )
@@ -160,29 +160,29 @@ while read -r key label; do
     esac
 done < <(printf '%s\n' "$main_s" | grep -v 'Battery:' | grep -oE '[0-9] [A-Z][A-Za-z]*' | sort -u)
 echo "each key's label matches the action it dispatches: $([ $pair = 0 ] && echo OK || echo FAIL)"
-# Camera opens a submenu: Shoot launches cz-camera, Photos launches cz-photos.
-# Both menus must carry it, nothing may require the M5 CameraApp, and the Shoot
+# Key 1 opens a Photo submenu: Camera launches cz-camera, Photos launches cz-photos.
+# Both menus must carry it, nothing may require the M5 CameraApp, and the Camera
 # row must still gate on cz-camera-present so a board without a sensor does not
 # drop into an app that would report a camera error.
 cam=0
 for m in "$SRC" "$HERE/../stage2/06-cpz-features/files/cz-menu"; do
     grep -q 'm_camera ()' "$m" || grep -q 'm_camera()' "$m" \
         || { cam=1; echo "  !! $(basename "$m"): no m_camera submenu"; }
-    grep -q '"Shoot".*cz-camera' "$m" \
-        || { cam=1; echo "  !! $(basename "$m"): Camera submenu has no Shoot row"; }
+    grep -q '"Camera".*cz-camera' "$m" \
+        || { cam=1; echo "  !! $(basename "$m"): Photo submenu has no Camera row"; }
     # The '!' no-pause marker must lead the whole command string: menu() only
     # strips it from the start, and a mid-string '!cz-camera' makes bash look
     # for a command literally named "!cz-camera".
-    grep -q '"Shoot"  '"'"'!if cz-camera-present' "$m" \
-        || { cam=1; echo "  !! $(basename "$m"): Shoot's ! marker is not at the start"; }
+    grep -q '"Camera" '"'"'!if cz-camera-present' "$m" \
+        || { cam=1; echo "  !! $(basename "$m"): Camera row's ! marker is not at the start"; }
     grep -q '"Photos".*cz-photos' "$m" \
         || { cam=1; echo "  !! $(basename "$m"): Camera submenu has no Photos row"; }
     grep -q 'cz-camera-present' "$m" \
-        || { cam=1; echo "  !! $(basename "$m"): Shoot does not check for a sensor"; }
+        || { cam=1; echo "  !! $(basename "$m"): Camera row does not check for a sensor"; }
     if grep -q 'need camera_app' "$m"; then
         cam=1; echo "  !! $(basename "$m"): Camera still requires the M5 camera_app"; fi
 done
-echo "Camera submenu shoots via cz-camera and shows via cz-photos: $([ $cam = 0 ] && echo OK || echo FAIL)"
+echo "Photo submenu shoots via cz-camera and shows via cz-photos: $([ $cam = 0 ] && echo OK || echo FAIL)"
 # ask must confirm only on y/Y; anything else (incl. Enter) is No.
 printf 'y'  | ask "Q?" >/dev/null; r1=$?
 printf 'Y'  | ask "Q?" >/dev/null; r2=$?

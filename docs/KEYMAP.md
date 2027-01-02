@@ -43,7 +43,7 @@ SSH logins are unchanged: only `getty@tty1` passes `-l`, so sshd still uses
 
 | Key | Function | What runs |
 |-----|----------|-----------|
-| `1` | Camera submenu | `1` Shoot (`cz-camera` → native `cz-minicam`, only when a camera is detected), `2` Photos (`cz-photos`) |
+| `1` | Photo submenu | `1` Camera (`cz-camera` → native `cz-minicam`, only when a camera is detected), `2` Photos (`cz-photos`) |
 | `2` | Music | `cz-music` — Browse / Recent / Playing views, resume, cmus engine |
 | `3` | News | `cz-news` (newsboat) — `add` / `check` / `list` subcommands |
 | `4` | Notes submenu | Pocket Notes (notes + todo), voice recorder |
@@ -502,7 +502,7 @@ with two differences:
   `4` Calculator, `5` IR, `6` Power.
 - No standby / screen blanking.
 
-Both menus carry the same Camera submenu (`1` Shoot, `2` Photos).
+Both menus carry the same Photo submenu (`1` Camera, `2` Photos).
 
 Interactive tools opened from the launcher (camera, photos, cmus, newsboat, Pocket
 Notes, recorder, calculator, SSH, Net Recon, DJI 4G, Files) have their own

@@ -305,7 +305,7 @@ void draw_chrome(uint16_t *canvas, const std::vector<Entry> &photos, int index,
         draw_text(canvas, PanelW, PanelH, PanelW - text_width(right) - 4, y,
                   right, Dim, 1);
     } else {
-        const char *msg = "no photos yet - 1 Shoot in Camera menu";
+        const char *msg = "no photos yet - 1 Camera in Photo menu";
         draw_text(canvas, PanelW, PanelH, (PanelW - text_width(msg)) / 2, y,
                   msg, Dim, 1);
     }

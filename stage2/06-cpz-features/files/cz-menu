@@ -168,7 +168,7 @@ m_notes() {
 # which carries the reasoning for the submenu and the gallery).
 m_camera() {
     menu CAMERA main \
-      "Shoot"  '!if cz-camera-present; then cz-camera; else echo "No camera detected"; sleep 2; fi' \
+      "Camera" '!if cz-camera-present; then cz-camera; else echo "No camera detected"; sleep 2; fi' \
       "Photos" '!cz-photos'
 }
 
@@ -222,7 +222,7 @@ need() {
 
 while :; do
     hdr "CARDPUTER ZERO" main
-    echo ' 1 Camera      6 System'
+    echo ' 1 Photo       6 System'
     echo ' 2 Music       7 CLI'
     echo ' 3 News        8 Network'
     echo ' 4 Notes       9 Files'

@@ -478,13 +478,6 @@ void draw_hint(uint16_t *canvas, const std::string &status, bool show_status,
                   "ENTER PHOTO   ESC QUIT", White, 1);
 }
 
-void draw_start_screen(uint16_t *canvas, const char *message)
-{
-    std::fill(canvas, canvas + PanelPixels, Black);
-    draw_hint(canvas, std::string(), false, false, White);
-    draw_text_centered(canvas, PanelW, PanelH, 72, message, White, 2);
-}
-
 int run_app()
 {
     std::string fb_path = resolve_panel_path();
@@ -492,8 +485,12 @@ int run_app()
     Keypad keypad;
     ConsoleSession console(fb);
 
+    // No splash screen: the first thing on the panel is the camera's own
+    // chrome, and the first decoded frame replaces it about a second later.
+    // A "STARTING CAMERA" splash used to fill that gap and read to users like
+    // another program was launching before the viewfinder.
     std::vector<uint16_t> canvas(PanelPixels, Black);
-    draw_start_screen(canvas.data(), "STARTING CAMERA");
+    draw_hint(canvas.data(), std::string(), false, false, White);
     fb.blit(canvas.data());
 
     Child preview;

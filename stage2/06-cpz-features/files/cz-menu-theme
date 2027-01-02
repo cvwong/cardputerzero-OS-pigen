@@ -330,14 +330,14 @@ m_notes() {
 
 # Key 1 opens a Camera submenu instead of launching the camera directly: the
 # stills it saves now have a viewer (cz-photos), and the main screen's ten
-# positions are full. Shooting is only one extra keypress, and the gallery sits
+# positions are full. Taking a photo is only one extra keypress, and the gallery sits
 # next to the thing that produces the photos.
 #
-# Shoot keeps the `!` prefix so it returns straight here - cz-minicam owns the
+# Camera keeps the `!` prefix so it returns straight here - cz-minicam owns the
 # console and restores it on exit, so a "press any key" step would be redundant.
 m_camera() {
     menu CAMERA main \
-      "Shoot"  '!if cz-camera-present; then cz-camera; else echo "No camera detected"; sleep 2; fi' \
+      "Camera" '!if cz-camera-present; then cz-camera; else echo "No camera detected"; sleep 2; fi' \
       "Photos" '!cz-photos'
 }
 
@@ -394,7 +394,7 @@ main_screen() {
     # Digits run down the left column (1-5) and then the right (6-9), so a reader
     # scanning top-to-bottom sees 1..9 in order. Logout is off the grid, on the
     # hint row below the separator, which is what freed a digit for Calendar.
-    row2 1 "Camera" 6 "System"
+    row2 1 "Photo"  6 "System"
     row2 2 "Music"  7 "CLI"
     row2 3 "News"   8 "Network"
     row2 4 "Notes"  9 "Files"
